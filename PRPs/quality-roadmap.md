@@ -29,7 +29,7 @@ Existing findings are fixed, or excluded narrowly with documented reasons where 
 ## Slices
 | # | PRP | Ships (what a user or test can check) | Scope | ~Tasks | Depends on | Status | PR |
 |---|---|---|---|---|---|---|---|
-| 01 | `PRPs/quality-01-static-gate.md` | `.\mvnw.cmd verify` and CI fail on any Checkstyle or SpotBugs finding and produce `jacoco.xml`. CI (build job, exactly the Contracts text) is green on `main` | `checkstyle.xml`, `spotbugs-exclude.xml`, pom plugins (Checkstyle 3.6.0, SpotBugs 4.8.6.6, JaCoCo 0.8.16), CartView fix (TDD), `CheckoutService.placeOrder` refactor, `CheckoutFlowIntegrationTest` long-method refactor, `ci.yml` build job | 11 | - | in-progress | |
+| 01 | `PRPs/quality-01-static-gate.md` | `.\mvnw.cmd verify` and CI fail on any Checkstyle or SpotBugs finding and produce `jacoco.xml`. CI (build job, exactly the Contracts text) is green on `main` | `checkstyle.xml`, `spotbugs-exclude.xml`, pom plugins (Checkstyle 3.6.0, SpotBugs 4.8.6.6, JaCoCo 0.8.16), CartView fix (TDD), `CheckoutService.placeOrder` refactor, `CheckoutFlowIntegrationTest` long-method refactor, `ci.yml` build job | 11 | - | done | https://github.com/aplintell/ecommerce-app/pull/8 |
 | 02 | `PRPs/quality-02-sonarcloud.md` | SonarQube Cloud scan with a blocking Quality Gate on push to `main` and PRs into `main`. The 27 baseline Sonar issues are closed | Sonar pom properties and exclusions e1-e3, the `sonar` job (OIDC, `qualitygate.wait`, D6 condition), template literal ids (TDD), `ProductSpecifications.escape` rename, linear test regexes, Sonar failure procedure | 10 | 01 | planned | |
 
 Status: `planned` -> `draft` -> `approved` -> `in-progress` -> `done` -> `merged` (or `dropped`).
@@ -66,3 +66,4 @@ Slice 02 may be planned in detail in parallel with the login series, against the
 - 2026-12-01: slice 01 approved by the user.
 - 2026-12-01: slice 01 back to draft (v6) after a PLAN_DEFECT during execution: a 6th baseline Checkstyle violation in test code (`CheckoutFlowIntegrationTest` MethodLength). New task T1.6, re-phased to 11 tasks. D3 baseline corrected to 6.
 - 2026-12-01: slice 01 v7 approved by the user; execution resumed.
+- 2026-12-01: slice 01 done; draft PR #8 into main; CI green.
