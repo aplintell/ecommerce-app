@@ -38,4 +38,23 @@ class CartViewTest {
         assertThatThrownBy(() -> view.lines().add(line)).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> view.notices().add("x")).isInstanceOf(UnsupportedOperationException.class);
     }
+
+    @Test
+    void emptyViewShouldBeEmpty() {
+        CartView view = new CartView(List.of(), BigDecimal.ZERO, BigDecimal.ZERO, 0, List.of(), false);
+
+        assertThat(view.isEmpty()).isTrue();
+        assertThat(view.lines()).isEmpty();
+        assertThat(view.notices()).isEmpty();
+    }
+
+    @Test
+    void immutableInputsShouldKeepTheirContent() {
+        CartLine other = new CartLine(2L, "Pen", new BigDecimal("1.50"), 1, new BigDecimal("1.50"), 5, false);
+        CartView view = viewOf(List.of(line, other), List.of("first", "second"));
+
+        assertThat(view.isEmpty()).isFalse();
+        assertThat(view.lines()).containsExactly(line, other);
+        assertThat(view.notices()).containsExactly("first", "second");
+    }
 }
