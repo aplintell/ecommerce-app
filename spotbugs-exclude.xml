@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusions. Each entry is a documented false positive.
+  New entries need a D/A entry via /prp-plan, and an entry must never match a whole package.
+-->
+<FindBugsFilter>
+
+    <!-- Spring-injected singleton collaborator; sharing the reference is the point of DI -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.cart.CartController"/>
+        <Field name="cartService"/>
+    </Match>
+
+    <!-- Spring-injected session-scoped Cart proxy -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.cart.CartService"/>
+        <Field name="cart"/>
+    </Match>
+
+    <!-- Spring-injected session-scoped Cart proxy -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.checkout.CheckoutController"/>
+        <Field name="cart"/>
+    </Match>
+
+    <!-- Spring-injected singleton collaborator; sharing the reference is the point of DI -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.checkout.CheckoutController"/>
+        <Field name="cartService"/>
+    </Match>
+
+    <!-- Spring-injected session-scoped PlacedOrders proxy -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.checkout.CheckoutController"/>
+        <Field name="placedOrders"/>
+    </Match>
+
+    <!-- Spring-injected session-scoped Cart proxy -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.config.GlobalModelAdvice"/>
+        <Field name="cart"/>
+    </Match>
+
+    <!-- Spring-injected session-scoped PlacedOrders proxy -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.order.OrderService"/>
+        <Field name="placedOrders"/>
+    </Match>
+
+    <!-- JPA bidirectional back-reference to the managed parent; copying would break the persistence context -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP"/>
+        <Class name="com.example.ecommerce.order.OrderItem"/>
+        <Method name="getOrder"/>
+    </Match>
+
+</FindBugsFilter>
