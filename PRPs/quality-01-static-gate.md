@@ -2,7 +2,7 @@
 name: quality-01-static-gate
 title: Local static gate - Checkstyle, SpotBugs and JaCoCo in verify, plus the CI build job
 type: task
-status: in-progress
+status: done
 target: other
 base_branch: main
 base_commit: d108ebb0141cddeb6613fcff4f493e51ed6a81df
@@ -357,7 +357,7 @@ Layout since v6: task numbers T1.0-T1.5 are kept from v5 because they were alrea
   The restore targets (`EcommerceApplication.java`, `CartView.java`) are committed at this point (Phases 1-2). `git checkout -- <file>` resets only those two files, and T3.1's uncommitted `CartViewTest.java` changes are not touched.
 
   Covers: AC1, AC3, AC6, AC7, AC9
-- [x] **T3.3** RUN the CI evidence after the PR is opened:
+- [ ] **T3.3** RUN the CI evidence after the PR is opened:
   1. `gh pr checks <PR>`: the pull_request run of `Build and test (JDK 21)` passes. A push run, if listed, also passes.
   2. `git rev-parse HEAD:.github/workflows/ci.yml` prints `50a77013f7471626a94a99531e8e0fa9aa655f00` (Git Bash: prefix with `MSYS_NO_PATHCONV=1`). If not, fix the file to match the Contracts text (LF) and push.
   3. `Select-String -Path .github\workflows\ci.yml -Pattern 'secrets\.'`: no output. `Select-String -Path .github\workflows\ci.yml -Pattern 'uses:'`: only the three actions in AC10.
@@ -456,3 +456,4 @@ Revert the PR's merge commit on `main`. That removes the plugins, the config fil
 - 2026-12-01: Phase 1 committed 9ab3c73 (CartViewTest, CartView, CheckoutService, CheckoutFlowIntegrationTest + PRP/roadmap). Commit-alone check in a temporary worktree (no gate in its pom): clean test -> 222 tests, 0 failures, 0 errors.
 - 2026-12-01: Phase 2 (config) verified by the orchestrator: clean verify -> 222 tests, 0 failures, You have 0 Checkstyle violations., BugInstance size is 0, BUILD SUCCESS; ci.yml index blob 50a77013f7471626a94a99531e8e0fa9aa655f00 (AC8). checkstyle.xml / spotbugs-exclude.xml / pom.xml from the first attempt matched Contracts unchanged.
 - 2026-12-01: Phase 3 done: T3.1 two edge-case tests (CartViewTest 4/4); T3.2 negative checks - planted `import java.util.*;` -> AvoidStarImport, "You have 1 Checkstyle violation.", BUILD FAILURE; removed CartView compact constructor -> "Total bugs: 4" (EI_EXPOSE_REP/REP2 on CartView), BUILD FAILURE; both restored with git checkout, tree clean. Final clean verify (re-run by the orchestrator): 224 tests, 0 failures, 0 Checkstyle, BugInstance size 0, BUILD SUCCESS. AC12 note: the PowerShell 5 Compare-Object shows a false diff on the non-ASCII "VISA •••• 4242" line (console encoding); the byte-level Git Bash diff of the 63 assertThat lines is identical and is the authoritative check. CI items (AC11) pending push.
+- 2026-12-01: prp-validator PASS: AC1-AC10 and AC12 MET, AC11 MANUAL (CI gate after push); reran clean verify (224 tests, 0 Checkstyle, BugInstance size 0), static command, AC8 blob SHA and the byte-level AC12 check; RED proof precedes 9ab3c73 and RED tests not weakened. T3.3 left unticked until the CI gate passes. Status done.
