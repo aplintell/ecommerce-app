@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -420,6 +421,15 @@ class CheckoutFlowIntegrationTest {
         String confirmation = body(mockMvc.perform(get(success.getResponse().getRedirectedUrl()).session(session))
                 .andExpect(status().isOk()).andReturn());
 
+        assertNoSecretsInHtml(secrets, invalid, declined, confirmation);
+        String logs = outputSince(output, logOffset);
+        assertNoSecretsInLogs(logs, secrets);
+        assertNoSecretsInDatabase(secrets);
+        assertNoSecretsInSession(secrets);
+    }
+
+    private static void assertNoSecretsInHtml(List<String> secrets, String invalid, String declined,
+            String confirmation) {
         // HTML
         for (String html : List.of(invalid, declined, confirmation)) {
             for (String secret : secrets) {
@@ -428,16 +438,19 @@ class CheckoutFlowIntegrationTest {
         }
         assertThat(invalid).doesNotContain(CVV);
         assertThat(declined).doesNotContain(CVV);
+    }
 
+    private static void assertNoSecretsInLogs(String logs, List<String> secrets) {
         // Logs
-        String logs = outputSince(output, logOffset);
         assertThat(logs).contains("Fake charge");
         for (String secret : secrets) {
             assertThat(logs).doesNotContain(secret);
         }
         // Boundary-aware for the same reason as the session check (log lines contain UUID order numbers).
         assertThat(logs).doesNotContainPattern(CVV_TOKEN);
+    }
 
+    private void assertNoSecretsInDatabase(List<String> secrets) {
         // Database
         for (String table : List.of("customer_order", "order_item")) {
             List<Map<String, Object>> rows = jdbc.queryForList("select * from " + table);
@@ -451,7 +464,9 @@ class CheckoutFlowIntegrationTest {
                 }
             }
         }
+    }
 
+    private void assertNoSecretsInSession(List<String> secrets) throws IOException {
         // Session: Java-serialize every attribute and scan the bytes.
         List<String> names = Collections.list(session.getAttributeNames());
         assertThat(names).isNotEmpty();
