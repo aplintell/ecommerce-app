@@ -2,7 +2,7 @@
 name: login-01-signup
 title: "Login series 01: account sign-up (database users, bcrypt)"
 type: feature
-status: in-progress
+status: done
 target: backend
 base_branch: feature/login
 base_commit: 9f5fa530cb515633f36027d3582c8c96caec8a13
@@ -261,3 +261,4 @@ All commands run in PowerShell from `C:\Users\Admin\workspace\ecommerce-app`.
 - 2026-11-30: prp-validator PASS: all 9 ACs MET; reran 241 tests and clean verify (JDK 21), 0 failures; scope, secrets and series rules OK; non-blocking notes only. Status done.
 - 2026-11-30: pushed; draft PR https://github.com/aplintell/ecommerce-app/pull/7 (base feature/login). CI gate: NO_CI (no GitHub Actions workflows in the repo). Screenshots on branch evidence/login-01-signup.
 - 2026-11-30: user decision D10 (every slice must have CI): AC10 + Phase 5/T5.1 added after review; status back to in-progress until CI is green.
+- 2026-11-30: CI gate GREEN on e71b522: 'Build and test (JDK 21)' passed for push (run 46381093092) and pull_request (run 46381093164); 241 tests, 0 failures on GitHub. AC10 MET. Status done.

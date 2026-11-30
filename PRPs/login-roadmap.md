@@ -66,3 +66,4 @@ Slice 02 is estimated at the 12-task limit. If its detailed plan exceeds 12 task
 - 2026-11-30: user decision D9 (generic duplicate-email message `Could not create an account with these details.` as a global error) replaces assumption A3; applied in slice 01 v2.
 - 2026-11-30: slice 01 approved by the user (reviewer PASS 8/10).
 - 2026-11-30: slice 01 done: validated (9/9 ACs MET), draft PR #7 into feature/login; CI: NO_CI (repo has no workflows).
+- 2026-11-30: slice 01 gained CI (.github/workflows/ci.yml, user decision D10: every slice must have CI); CI green on PR #7. Later slices inherit the pipeline from feature/login.
