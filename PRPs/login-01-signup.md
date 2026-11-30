@@ -249,3 +249,4 @@ All commands run in PowerShell from `C:\Users\Admin\workspace\ecommerce-app`.
 - 2026-11-30: Phase 4 done (T4.1-T4.2), Verify passed: 241 tests (220 pre-existing unchanged + 21 new), 0 failures, 0 errors; no pre-existing test file modified.
 - 2026-11-30: evidence on 216c7bd: 8 cases PASS (AC1-AC7, AC9), 0 FAIL, 0 BLOCKED; AC8 tests-only. Report: .evidence/login-01-signup/report.md (local, not committed).
 - 2026-11-30: prp-validator PASS: all 9 ACs MET; reran 241 tests and clean verify (JDK 21), 0 failures; scope, secrets and series rules OK; non-blocking notes only. Status done.
+- 2026-11-30: pushed; draft PR https://github.com/aplintell/ecommerce-app/pull/7 (base feature/login). CI gate: NO_CI (no GitHub Actions workflows in the repo). Screenshots on branch evidence/login-01-signup.
