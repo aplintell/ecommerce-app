@@ -69,10 +69,27 @@ public class CheckoutService {
             throw new EmptyCartException();
         }
 
-        Map<Long, Product> products = productRepository.findAllByIdForUpdate(lines.keySet()).stream()
-                .collect(Collectors.toMap(Product::getId, Function.identity()));
+        Map<Long, Product> products = lockProducts(lines);
+        List<OrderItem> items = priceAndCheckStock(lines, products);
+        BigDecimal subtotal = subtotalOf(items);
+        BigDecimal total = subtotal.setScale(2, RoundingMode.HALF_UP);
 
-        BigDecimal subtotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        String orderNumber = UUID.randomUUID().toString();
+        PaymentResult result = charge(orderNumber, total, form);
+
+        decrementStock(lines, products);
+
+        CustomerOrder order = newPaidOrder(orderNumber, form, subtotal, total, result);
+        items.forEach(order::addItem);
+        return orderRepository.save(order);
+    }
+
+    private Map<Long, Product> lockProducts(Map<Long, Integer> lines) {
+        return productRepository.findAllByIdForUpdate(lines.keySet()).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+    }
+
+    private static List<OrderItem> priceAndCheckStock(Map<Long, Integer> lines, Map<Long, Product> products) {
         List<OrderItem> items = new ArrayList<>();
         for (Map.Entry<Long, Integer> line : lines.entrySet()) {
             Product product = products.get(line.getKey());
@@ -89,12 +106,20 @@ public class CheckoutService {
             }
             BigDecimal unitPrice = product.getPrice().setScale(2, RoundingMode.HALF_UP);
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
-            subtotal = subtotal.add(lineTotal);
             items.add(new OrderItem(product.getId(), product.getName(), unitPrice, quantity, lineTotal));
         }
-        BigDecimal total = subtotal.setScale(2, RoundingMode.HALF_UP);
+        return items;
+    }
 
-        String orderNumber = UUID.randomUUID().toString();
+    private static BigDecimal subtotalOf(List<OrderItem> items) {
+        BigDecimal subtotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (OrderItem item : items) {
+            subtotal = subtotal.add(item.getLineTotal());
+        }
+        return subtotal;
+    }
+
+    private PaymentResult charge(String orderNumber, BigDecimal total, CheckoutForm form) {
         CardDetails card = new CardDetails(
                 CardNumbers.digitsOnly(form.getCardNumber()),
                 form.getExpiryMonth(),
@@ -116,12 +141,18 @@ public class CheckoutService {
                     orderNumber, result.cardLast4(), result.declineCode());
             throw new PaymentDeclinedException(result.declineCode());
         }
+        return result;
+    }
 
+    private static void decrementStock(Map<Long, Integer> lines, Map<Long, Product> products) {
         for (Map.Entry<Long, Integer> line : lines.entrySet()) {
             products.get(line.getKey()).decrementStock(line.getValue());
         }
+    }
 
-        CustomerOrder order = new CustomerOrder(
+    private CustomerOrder newPaidOrder(String orderNumber, CheckoutForm form, BigDecimal subtotal,
+                                       BigDecimal total, PaymentResult result) {
+        return new CustomerOrder(
                 orderNumber,
                 OrderStatus.PAID,
                 form.getFullName().trim(),
@@ -138,8 +169,6 @@ public class CheckoutService {
                 result.cardLast4(),
                 result.transactionId(),
                 Instant.now(clock));
-        items.forEach(order::addItem);
-        return orderRepository.save(order);
     }
 
     private static String blankToNull(String value) {
