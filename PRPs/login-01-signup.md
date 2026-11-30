@@ -247,3 +247,4 @@ All commands run in PowerShell from `C:\Users\Admin\workspace\ecommerce-app`.
 - 2026-11-30: Phase 2 done (T2.1-T2.3), Verify passed: 220 tests, 0 failures, 0 errors; EcommerceApplicationTests unmodified and green. No deviations.
 - 2026-11-30: Phase 3 done (T3.1-T3.4), Verify passed: 220 tests, 0 failures, 0 errors; templates/fragments unchanged. No deviations.
 - 2026-11-30: Phase 4 done (T4.1-T4.2), Verify passed: 241 tests (220 pre-existing unchanged + 21 new), 0 failures, 0 errors; no pre-existing test file modified.
+- 2026-11-30: evidence on 216c7bd: 8 cases PASS (AC1-AC7, AC9), 0 FAIL, 0 BLOCKED; AC8 tests-only. Report: .evidence/login-01-signup/report.md (local, not committed).
