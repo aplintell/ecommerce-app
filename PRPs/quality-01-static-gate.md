@@ -45,9 +45,9 @@ All of it costs $0. SonarQube Cloud comes in slice 02.
   - the same saved order.
   Proof: all existing checkout tests (`CheckoutServiceTest`, `CheckoutFlowIntegrationTest`, `CheckoutConcurrencyTest`, `CheckoutGatewayErrorIntegrationTest`, `CheckoutFormValidationTest`) pass before and after.
 - **AC7** Given `.\mvnw.cmd -B -ntp verify` has run with tests, then `target/site/jacoco/jacoco.xml` exists and contains `com/example/ecommerce` classes.
-- **AC8** Given `.github/workflows/ci.yml` as staged/committed (LF line endings, ending with exactly one LF), then it is exactly the Contracts text. The Contracts text is authoritative and hashes to `50a77013f7471626a94a99531e8e0fa9aa655f00` (LF endings, one trailing LF, one blank line between the steps), so the git blob SHA is that value. If a byte-exact LF copy still hashes differently, execution sets `status: blocked` and reports both SHAs instead of editing further. It runs `bash ./mvnw -B -ntp verify` (tests, Checkstyle, SpotBugs, JaCoCo) on push and pull_request to `main` and `feature/**`, with `permissions: contents: read`, and uploads surefire reports on failure.
+- **AC8** Given `.github/workflows/ci.yml` as staged/committed (LF line endings, ending with exactly one LF), then it is exactly the Contracts text. The Contracts text is authoritative and hashes to `9b26ef68b2b7fde940accd596f1776b138e902c9` (LF endings, one trailing LF, one blank line between the steps), so the git blob SHA is that value. If a byte-exact LF copy still hashes differently, execution sets `status: blocked` and reports both SHAs instead of editing further. It runs `bash ./mvnw -B -ntp verify` (tests, Checkstyle, SpotBugs, JaCoCo) on push to `main` and on pull_request to `main` and `feature/**` (actions pinned to commit SHAs, `main` runs never cancelled; review R1/R2), with `permissions: contents: read`, and uploads surefire reports on failure.
 - **AC9** Given this slice's code, when `.\mvnw.cmd -B -ntp verify` runs, then all tests pass: the 220 baseline tests plus the new `CartViewTest` tests (at least 224 in total), with 0 failures and 0 errors. Pre-existing test files are unchanged, with one sanctioned exception: the pure refactor of `CheckoutFlowIntegrationTest.java` (T1.6, AC12).
-- **AC10** Given the PR diff, then it adds no secret or secret reference and no paid service or action. Only `actions/checkout@v4`, `actions/setup-java@v4` and `actions/upload-artifact@v4` are used, and the Maven plugins are open source.
+- **AC10** Given the PR diff, then it adds no secret or secret reference and no paid service or action. Only `actions/checkout`, `actions/setup-java` and `actions/upload-artifact` (v4, pinned to commit SHAs) are used, and the Maven plugins are open source.
 - **AC11** The CI check is green on this PR: in `gh pr checks <PR>`, the pull_request run of `Build and test (JDK 21)` passes. If a push run is also listed, it passes too. This holds for any branch name.
 - **AC12** Given `CheckoutFlowIntegrationTest.cardDataShouldNotAppearInLogsDatabaseSessionOrHtml` after T1.6, then:
   - its body is at most 60 lines (Checkstyle `MethodLength` passes for test sources);
@@ -208,13 +208,13 @@ SpotBugs baseline at 9f5fa53 (research, 4.8.6.6, JDK 21): 12 findings, all Mediu
   2. `org.apache.maven.plugins:maven-checkstyle-plugin`: plugin-level `<configuration>` with `configLocation` `${project.basedir}/checkstyle.xml`, `includeTestSourceDirectory` true, `includeResources` false, `includeTestResources` false, `consoleOutput` true, `failOnViolation` true, `violationSeverity` error. Plugin `<dependencies>`: `com.puppycrawl.tools:checkstyle:${checkstyle.version}` (the core pin, A5). Execution `checkstyle-check`, goal `check`, phase `verify`.
   3. `com.github.spotbugs:spotbugs-maven-plugin`: plugin-level `<configuration>` with `excludeFilterFile` `${project.basedir}/spotbugs-exclude.xml` and `failOnError` true. Execution `spotbugs-check`, goal `check` (default phase `verify`).
 
-**`.github/workflows/ci.yml`**: write exactly this text (authoritative; blob SHA `50a77013f7471626a94a99531e8e0fa9aa655f00` when written as specified) with blank lines between top-level blocks and one blank line between the steps, LF line endings, and exactly one LF after the last line (`retention-days: 7`):
+**`.github/workflows/ci.yml`**: write exactly this text (authoritative; blob SHA `9b26ef68b2b7fde940accd596f1776b138e902c9` when written as specified) with blank lines between top-level blocks and one blank line between the steps, LF line endings, and exactly one LF after the last line (`retention-days: 7`):
 ```yaml
 name: CI
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
   pull_request:
     branches: [main, "feature/**"]
 
@@ -223,7 +223,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -232,10 +232,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "21"
@@ -246,7 +246,7 @@ jobs:
 
       - name: Upload test reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: surefire-reports
           path: target/surefire-reports/
@@ -270,7 +270,7 @@ jobs:
   - `.gitattributes` has rules only for `mvnw` and `*.cmd` (`.gitattributes:1-2`), not for `*.yml`, and `core.autocrlf=true` on this machine.
   - Write `ci.yml` with LF line endings and exactly one trailing LF.
   - AC8 compares the **index blob**: `git add .github/workflows/ci.yml`, then `git rev-parse :.github/workflows/ci.yml`. That blob is exactly what gets committed. With `core.autocrlf=true`, `git add` normalises CRLF to LF, so the index blob does not depend on how the working file is checked out later (Git may check it out as CRLF).
-  - The Contracts text is authoritative and hashes to `50a77013f7471626a94a99531e8e0fa9aa655f00`. It has one blank line between the steps inside `steps:`; v5 fixed this after the orchestrator compared the real blob.
+  - The Contracts text is authoritative and hashes to `9b26ef68b2b7fde940accd596f1776b138e902c9` (was `50a77013...` before review fix R1/R2). It has one blank line between the steps inside `steps:`; v5 fixed this after the orchestrator compared the real blob.
   - Pre-add check: `git hash-object .github/workflows/ci.yml` applies the same autocrlf conversion and must print the same SHA.
   - If the SHA differs, compare the file with the Contracts text once and fix it byte for byte (LF endings, one trailing LF). If a byte-exact LF copy still differs, do not keep editing: set `status: blocked` and report both SHAs.
   - `git config core.safecrlf` is unset on this machine (verified by the orchestrator). The `LF will be replaced by CRLF` warning on `git add` is expected and harmless. If `core.safecrlf` were `true`, stage with `git -c core.safecrlf=false add .github/workflows/ci.yml`.
@@ -279,7 +279,7 @@ jobs:
 - **CI file:** `ci.yml` must be exactly the Contracts text (AC8). Do not add or rename anything; slice 02 appends the Sonar job.
 - **Login work:** a new login series will be planned on top of `main` after this slice merges. Its slices must pass these gates (rule 13) and CI (rule 12).
 - **Local JDK:** local runs need JDK 21: `$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"` (PowerShell). Flyway "401" repository warnings in the test log are noise.
-- **`gh pr checks`:** it always lists the pull_request run of `Build and test (JDK 21)`. It lists a push run too only when the branch matches `feature/**` (A8). Every listed run must pass.
+- **`gh pr checks`:** it always lists the pull_request run of `Build and test (JDK 21)`. Since review fix R2, push runs only on `main`, so a PR lists just the pull_request run. Every listed run must pass.
 
 ## Commands
 | Purpose | Command | Baseline |
@@ -288,7 +288,7 @@ jobs:
 | static | `.\mvnw.cmd -B -ntp compile checkstyle:check spotbugs:check` (Git Bash/CI: `bash ./mvnw -B -ntp compile checkstyle:check spotbugs:check`) | not runnable before T1.5 (plugins not in the pom). Baselines: Checkstyle plugin 3.6.0 + core 10.26.1 with the Contracts ruleset, main + test sources -> 6 violations (Contracts); `.\mvnw.cmd -DskipTests compile com.github.spotbugs:spotbugs-maven-plugin:4.8.6.6:check` finds 12 (research) |
 | focused tests | `.\mvnw.cmd -B -ntp test "-Dtest=Checkout*"`, `.\mvnw.cmd -B -ntp test "-Dtest=CartViewTest"` and `.\mvnw.cmd -B -ntp test "-Dtest=CheckoutFlowIntegrationTest"` (quoted for PowerShell) | run during execution: `Checkout*` 80/80 before and after T1.2; CartViewTest 2 failures at RED (Execution log). `CheckoutFlowIntegrationTest` has 14 `@Test` methods |
 | coverage file | `Test-Path .\target\site\jacoco\jacoco.xml` | not run (no JaCoCo at base) |
-| ci.yml content check (blob-exact) | `git add .github/workflows/ci.yml`; `git rev-parse :.github/workflows/ci.yml` (after the commit: `git rev-parse HEAD:.github/workflows/ci.yml`) must print `50a77013f7471626a94a99531e8e0fa9aa655f00` (Git Bash: prefix with `MSYS_NO_PATHCONV=1`) | expected SHA computed earlier from an identical file. The file is created in T2.1 |
+| ci.yml content check (blob-exact) | `git add .github/workflows/ci.yml`; `git rev-parse :.github/workflows/ci.yml` (after the commit: `git rev-parse HEAD:.github/workflows/ci.yml`) must print `9b26ef68b2b7fde940accd596f1776b138e902c9` (Git Bash: prefix with `MSYS_NO_PATHCONV=1`) | expected SHA computed earlier from an identical file. The file is created in T2.1 |
 | PR checks | `gh pr checks <PR>` | n/a (no CI at base) |
 
 ## Run the app
@@ -334,7 +334,7 @@ Layout since v6: task numbers T1.0-T1.5 are kept from v5 because they were alrea
 1. `.\mvnw.cmd -B -ntp verify` -> BUILD SUCCESS, at least 222 tests, `You have 0 Checkstyle violations.`, `BugInstance size is 0`.
 2. `.\mvnw.cmd -B -ntp compile checkstyle:check spotbugs:check` -> BUILD SUCCESS.
 3. `Test-Path .\target\site\jacoco\jacoco.xml` -> `True`.
-4. `git hash-object .github/workflows/ci.yml` -> `50a77013f7471626a94a99531e8e0fa9aa655f00`. Then `git add .github/workflows/ci.yml`; `git rev-parse :.github/workflows/ci.yml` -> the same SHA (Git Bash: prefix with `MSYS_NO_PATHCONV=1`). The Contracts text is authoritative. If a byte-exact LF copy of it still hashes differently, do not keep editing: set `status: blocked` and report both SHAs (Gotchas).
+4. `git hash-object .github/workflows/ci.yml` -> `9b26ef68b2b7fde940accd596f1776b138e902c9`. Then `git add .github/workflows/ci.yml`; `git rev-parse :.github/workflows/ci.yml` -> the same SHA (Git Bash: prefix with `MSYS_NO_PATHCONV=1`). The Contracts text is authoritative. If a byte-exact LF copy of it still hashes differently, do not keep editing: set `status: blocked` and report both SHAs (Gotchas).
 5. Commit `spotbugs-exclude.xml`, `checkstyle.xml`, `pom.xml` and `.github/workflows/ci.yml`.
 
 - [x] **T1.3** CREATE `spotbugs-exclude.xml` (repository root): the header comment plus the 8 commented Match entries from Contracts. Covers: AC4, AC3
@@ -359,7 +359,7 @@ Layout since v6: task numbers T1.0-T1.5 are kept from v5 because they were alrea
   Covers: AC1, AC3, AC6, AC7, AC9
 - [x] **T3.3** RUN the CI evidence after the PR is opened:
   1. `gh pr checks <PR>`: the pull_request run of `Build and test (JDK 21)` passes. A push run, if listed, also passes.
-  2. `git rev-parse HEAD:.github/workflows/ci.yml` prints `50a77013f7471626a94a99531e8e0fa9aa655f00` (Git Bash: prefix with `MSYS_NO_PATHCONV=1`). If not, fix the file to match the Contracts text (LF) and push.
+  2. `git rev-parse HEAD:.github/workflows/ci.yml` prints `9b26ef68b2b7fde940accd596f1776b138e902c9` (Git Bash: prefix with `MSYS_NO_PATHCONV=1`). If not, fix the file to match the Contracts text (LF) and push.
   3. `Select-String -Path .github\workflows\ci.yml -Pattern 'secrets\.'`: no output. `Select-String -Path .github\workflows\ci.yml -Pattern 'uses:'`: only the three actions in AC10.
   4. Static review of the config files with the AC2 and AC4 commands from the Test plan.
   5. If CI fails: read `gh run view --job <job-id> --log`, fix in code, push.
@@ -376,9 +376,9 @@ Layout since v6: task numbers T1.0-T1.5 are kept from v5 because they were alrea
 | AC5 | unit | `src/test/java/com/example/ecommerce/cart/CartViewTest.java` | Defensive copies, unmodifiable lists, empty view | tests-only (internal value object; no user-visible change) | The 4 tests pass. T1.0 showed the first two failing before T1.1 (recorded in the Execution log) |
 | AC6 | unit + integration (existing) | `CheckoutServiceTest`, `CheckoutFlowIntegrationTest`, `CheckoutConcurrencyTest`, `CheckoutGatewayErrorIntegrationTest`, `CheckoutFormValidationTest` | Refactor preserves behaviour; MethodLength satisfied | tests-only (pure refactor; behaviour proven by unchanged existing tests) | Those tests pass before T1.2 and after it. Checkstyle reports no `MethodLength` |
 | AC7 | build check | `pom.xml` (via T3.2) | JaCoCo XML produced | cli-output | `Test-Path .\target\site\jacoco\jacoco.xml` -> `True`. `Select-String ... -Pattern 'com/example/ecommerce' -Quiet` -> `True` |
-| AC8 | CI config | `.github/workflows/ci.yml` | Exactly the Contracts text; runs verify | cli-output | `git rev-parse HEAD:.github/workflows/ci.yml` -> `50a77013f7471626a94a99531e8e0fa9aa655f00` (Git Bash: `MSYS_NO_PATHCONV=1` prefix) |
+| AC8 | CI config | `.github/workflows/ci.yml` | Exactly the Contracts text; runs verify | cli-output | `git rev-parse HEAD:.github/workflows/ci.yml` -> `9b26ef68b2b7fde940accd596f1776b138e902c9` (Git Bash: `MSYS_NO_PATHCONV=1` prefix) |
 | AC9 | full suite | all tests (via T3.2) | No regressions | cli-output | `Tests run: N, Failures: 0, Errors: 0` with N >= 224, BUILD SUCCESS |
-| AC10 | config review | `.github/workflows/ci.yml`, `pom.xml` | $0, no secrets | cli-output | `Select-String -Path .github\workflows\ci.yml -Pattern 'secrets\.'` -> no output. `Select-String -Path .github\workflows\ci.yml -Pattern 'uses:'` -> only `actions/checkout@v4`, `actions/setup-java@v4`, `actions/upload-artifact@v4` |
+| AC10 | config review | `.github/workflows/ci.yml`, `pom.xml` | $0, no secrets | cli-output | `Select-String -Path .github\workflows\ci.yml -Pattern 'secrets\.'` -> no output. `Select-String -Path .github\workflows\ci.yml -Pattern 'uses:'` -> only `actions/checkout`, `actions/setup-java`, `actions/upload-artifact`, each pinned to a commit SHA |
 | AC11 | CI | `.github/workflows/ci.yml` | CI green on this PR | cli-output | `gh pr checks <PR>` -> the pull_request run of `Build and test (JDK 21)` passes. A push run, if listed (branch under `feature/**`, A8), also passes |
 | AC12 | integration (existing, refactored) | `src/test/java/com/example/ecommerce/checkout/CheckoutFlowIntegrationTest.java` | Test refactor keeps coverage; MethodLength satisfied for test sources | cli-output | `.\mvnw.cmd -B -ntp test "-Dtest=CheckoutFlowIntegrationTest"` -> `Tests run: 14, Failures: 0, Errors: 0`, before and after T1.6 (Execution log). `Compare-Object ((git show main:src/test/java/com/example/ecommerce/checkout/CheckoutFlowIntegrationTest.java) -match 'assertThat' \| % Trim) (Select-String -Path src\test\java\com\example\ecommerce\checkout\CheckoutFlowIntegrationTest.java -Pattern 'assertThat' \| % { $_.Line.Trim() }) -SyncWindow 0` -> no output (the same `assertThat` lines in the same order). `git diff --stat main -- src/test` -> only `CheckoutFlowIntegrationTest.java` and `CartViewTest.java`. Verify reports no `MethodLength` |
 
@@ -458,3 +458,4 @@ Revert the PR's merge commit on `main`. That removes the plugins, the config fil
 - 2026-12-01: Phase 3 done: T3.1 two edge-case tests (CartViewTest 4/4); T3.2 negative checks - planted `import java.util.*;` -> AvoidStarImport, "You have 1 Checkstyle violation.", BUILD FAILURE; removed CartView compact constructor -> "Total bugs: 4" (EI_EXPOSE_REP/REP2 on CartView), BUILD FAILURE; both restored with git checkout, tree clean. Final clean verify (re-run by the orchestrator): 224 tests, 0 failures, 0 Checkstyle, BugInstance size 0, BUILD SUCCESS. AC12 note: the PowerShell 5 Compare-Object shows a false diff on the non-ASCII "VISA •••• 4242" line (console encoding); the byte-level Git Bash diff of the 63 assertThat lines is identical and is the authoritative check. CI items (AC11) pending push.
 - 2026-12-01: prp-validator PASS: AC1-AC10 and AC12 MET, AC11 MANUAL (CI gate after push); reran clean verify (224 tests, 0 Checkstyle, BugInstance size 0), static command, AC8 blob SHA and the byte-level AC12 check; RED proof precedes 9ab3c73 and RED tests not weakened. T3.3 left unticked until the CI gate passes. Status done.
 - 2026-12-01: draft PR https://github.com/aplintell/ecommerce-app/pull/8 into main. CI gate GREEN on 6039866: Build and test (JDK 21) passed for push (run 46494923563) and pull_request (run 46494988365); on GitHub 224 tests, 0 Checkstyle violations, BugInstance size 0. AC11 MET; T3.3 ticked.
+- 2026-12-01: /review-fix round 1 on PR #8 (user asked to fix all findings): R1 actions pinned to commit SHAs + `.github/dependabot.yml` (github-actions, weekly); R2 push trigger `main` only, `cancel-in-progress` false on `main`; R3 redundant `List.copyOf` removed in `CartService.view`. Contracts `ci.yml` text, AC8 blob (now `9b26ef68b2b7fde940accd596f1776b138e902c9`), AC10 and the CI gotcha updated to match. A8 (feature push runs) no longer applies.
