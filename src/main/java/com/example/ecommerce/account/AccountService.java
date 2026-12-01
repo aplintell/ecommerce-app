@@ -2,6 +2,11 @@ package com.example.ecommerce.account;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Stream;
+
+import org.hibernate.exception.ConstraintViolationException;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -9,6 +14,9 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AccountService {
+
+    private static final String EMAIL_UNIQUE_KEY = "uk_user_account_email";
+    private static final int MAX_CAUSE_DEPTH = 16;
 
     private final UserAccountRepository repository;
     private final PasswordEncoder passwordEncoder;
@@ -30,10 +38,12 @@ public class AccountService {
      * @throws DuplicateEmailException if an account already exists for the normalised email
      */
     public UserAccount register(String email, String rawPassword) {
-        String normalized = UserAccount.normalizeEmail(email);
-        if (!UserAccount.isAcceptableEmail(normalized)) {
+        // Validate before lower-casing: toLowerCase folds non-ASCII such as U+212A KELVIN SIGN into ASCII.
+        String trimmed = email == null ? null : email.trim();
+        if (!UserAccount.isAcceptableEmail(trimmed)) {
             throw new IllegalArgumentException("Email is invalid");
         }
+        String normalized = UserAccount.normalizeEmail(email);
         if (!UserAccount.isAcceptablePassword(rawPassword)) {
             throw new IllegalArgumentException("Password is invalid");
         }
@@ -44,9 +54,27 @@ public class AccountService {
         try {
             return repository.saveAndFlush(account);
         } catch (DataIntegrityViolationException e) {
-            // Concurrent duplicate: the unique key uk_user_account_email rejected the second insert.
-            // Cause intentionally not chained: its SQL message contains the email.
-            throw new DuplicateEmailException();
+            // Causes intentionally not chained: their SQL messages contain the email.
+            String constraint = violatedConstraint(e);
+            if (constraint != null && constraint.toLowerCase(Locale.ROOT).contains(EMAIL_UNIQUE_KEY)) {
+                // Concurrent duplicate: the unique key uk_user_account_email rejected the second insert.
+                throw new DuplicateEmailException();
+            }
+            throw new IllegalStateException("Could not store the account (constraint: "
+                    + (constraint != null ? constraint : "unknown") + ")");
         }
+    }
+
+    /**
+     * Returns the constraint name of the first Hibernate constraint violation in the (bounded) cause chain, or null.
+     */
+    private static String violatedConstraint(Throwable failure) {
+        return Stream.iterate(failure, Objects::nonNull, Throwable::getCause)
+                .limit(MAX_CAUSE_DEPTH)
+                .filter(ConstraintViolationException.class::isInstance)
+                .map(ConstraintViolationException.class::cast)
+                .findFirst()
+                .map(ConstraintViolationException::getConstraintName)
+                .orElse(null);
     }
 }

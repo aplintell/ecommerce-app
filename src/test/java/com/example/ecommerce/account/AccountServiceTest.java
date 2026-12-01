@@ -9,11 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.stream.Stream;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +50,11 @@ class AccountServiceTest {
     private static final String EMAIL_INVALID = "Email is invalid";
     private static final String INVALID_RAW_MESSAGE = "Password is invalid";
     private static final String DUPLICATE_MESSAGE = "Email already registered";
+
+    private static final char KELVIN_SIGN = (char) 0x212A;
+    private static final String KELVIN_EMAIL = KELVIN_SIGN + "ate@example.com";
+    private static final String H2_EMAIL_KEY = "public.uk_user_account_email INDEX public.uk_user_account_email_INDEX_1";
+    private static final String UNIQUE_VIOLATION_STATE = "23505";
 
     @Mock
     private UserAccountRepository repository;
@@ -97,21 +104,75 @@ class AccountServiceTest {
 
         assertThatThrownBy(() -> service.register(VALID_EMAIL, RAW_VALID))
                 .isInstanceOf(DuplicateEmailException.class)
-                .hasMessage(DUPLICATE_MESSAGE);
+                .hasMessage(DUPLICATE_MESSAGE)
+                .hasNoCause();
 
         verifyNoInteractions(passwordEncoder);
         verify(repository, never()).saveAndFlush(any());
     }
 
-    @Test
-    void registerShouldMapAUniqueKeyViolationToDuplicate() {
+    private void stubSaveFailure(DataIntegrityViolationException failure) {
         when(repository.existsByEmail(anyString())).thenReturn(false);
         when(passwordEncoder.encode(any())).thenReturn(STUB_HASH);
-        when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_user_account_email"));
+        when(repository.saveAndFlush(any())).thenThrow(failure);
+    }
+
+    private static DataIntegrityViolationException violationOf(String constraintName) {
+        SQLException sql = new SQLException("violation for " + VALID_EMAIL, UNIQUE_VIOLATION_STATE);
+        return new DataIntegrityViolationException("could not execute statement for " + VALID_EMAIL,
+                new ConstraintViolationException("violation for " + VALID_EMAIL, sql, constraintName));
+    }
+
+    @Test
+    void registerShouldMapAUniqueKeyViolationToDuplicate() {
+        stubSaveFailure(violationOf(H2_EMAIL_KEY));
 
         assertThatThrownBy(() -> service.register(VALID_EMAIL, RAW_VALID))
                 .isInstanceOf(DuplicateEmailException.class)
-                .hasMessage(DUPLICATE_MESSAGE);
+                .hasMessage(DUPLICATE_MESSAGE)
+                .hasNoCause();
+    }
+
+    @Test
+    void registerShouldMapTheEmailKeyViolationIgnoringCase() {
+        stubSaveFailure(violationOf("PUBLIC.UK_USER_ACCOUNT_EMAIL"));
+
+        assertThatThrownBy(() -> service.register(VALID_EMAIL, RAW_VALID))
+                .isInstanceOf(DuplicateEmailException.class)
+                .hasMessage(DUPLICATE_MESSAGE)
+                .hasNoCause();
+    }
+
+    @Test
+    void registerShouldNotMapAnotherConstraintViolationToDuplicate() {
+        stubSaveFailure(violationOf("ck_other"));
+
+        assertThatThrownBy(() -> service.register(VALID_EMAIL, RAW_VALID))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage("Could not store the account (constraint: ck_other)")
+                .hasNoCause()
+                .message().doesNotContain(VALID_EMAIL);
+    }
+
+    @Test
+    void registerShouldReportAnUnknownConstraintWhenNoConstraintViolationIsInTheChain() {
+        SQLException sql = new SQLException("value too long for " + VALID_EMAIL, "22001");
+        stubSaveFailure(new DataIntegrityViolationException("could not execute statement for " + VALID_EMAIL, sql));
+
+        assertThatThrownBy(() -> service.register(VALID_EMAIL, RAW_VALID))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage("Could not store the account (constraint: unknown)")
+                .hasNoCause()
+                .message().doesNotContain(VALID_EMAIL);
+    }
+
+    @Test
+    void registerShouldRejectAKelvinSignBeforeLowerCasingTheEmail() {
+        assertThatThrownBy(() -> service.register(KELVIN_EMAIL, RAW_VALID))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(EMAIL_INVALID);
+
+        verifyNoInteractions(repository, passwordEncoder);
     }
 
     static Stream<String> invalidEmails() {

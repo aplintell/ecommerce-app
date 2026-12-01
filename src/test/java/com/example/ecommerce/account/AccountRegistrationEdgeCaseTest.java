@@ -2,8 +2,11 @@ package com.example.ecommerce.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.doReturn;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Clock;
 import java.util.UUID;
 
@@ -77,7 +80,7 @@ class AccountRegistrationEdgeCaseTest {
         assertThatThrownBy(() -> accountService.register(rejectedEmail, RAW_VALID))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Email is invalid")
-                .message().doesNotContain(rejectedEmail).doesNotContain(id);
+                .hasNoCause();
         Long count = jdbc.queryForObject(COUNT_BY_EMAIL, Long.class, rejectedEmail);
         assertThat(count).isZero();
 
@@ -88,7 +91,7 @@ class AccountRegistrationEdgeCaseTest {
         assertThatThrownBy(() -> accountService.register(shortEmail, rawShort))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Password is invalid")
-                .message().doesNotContain(rawShort);
+                .hasNoCause();
     }
 
     @Test
@@ -117,12 +120,23 @@ class AccountRegistrationEdgeCaseTest {
         doReturn(false).when(racing).existsByEmail(email);
         AccountService racingService = new AccountService(racing, passwordEncoder, clock);
 
-        assertThatThrownBy(() -> racingService.register(email, RAW_VALID))
+        Throwable thrown = catchThrowable(() -> racingService.register(email, RAW_VALID));
+
+        assertThat(thrown)
                 .isInstanceOf(DuplicateEmailException.class)
-                .hasMessage("Email already registered");
+                .hasMessage("Email already registered")
+                .hasNoCause();
+        assertThat(thrown.toString()).doesNotContain(email).doesNotContain(id);
+        assertThat(stackTraceOf(thrown)).doesNotContain(email).doesNotContain(id);
 
         Long count = jdbc.queryForObject(COUNT_BY_EMAIL, Long.class, email);
         assertThat(count).isEqualTo(1L);
         assertThat(repository.findByEmail(email).orElseThrow().getPasswordHash()).isEqualTo(hashBefore);
+    }
+
+    private static String stackTraceOf(Throwable thrown) {
+        StringWriter text = new StringWriter();
+        thrown.printStackTrace(new PrintWriter(text));
+        return text.toString();
     }
 }

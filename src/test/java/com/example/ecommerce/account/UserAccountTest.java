@@ -12,6 +12,8 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 class UserAccountTest {
 
+    private static final char KELVIN_SIGN = (char) 0x212A;
+
     private static final String EMAIL_254 = "a".repeat(64) + "@" + "b".repeat(185) + ".com";
     private static final String EMAIL_255 = "a".repeat(64) + "@" + "b".repeat(186) + ".com";
 
@@ -33,6 +35,11 @@ class UserAccountTest {
     void normalizeEmailShouldTrimAndLowerCaseWithRootLocale() {
         assertThat(UserAccount.normalizeEmail("  Jane.Doe@Example.COM \t")).isEqualTo("jane.doe@example.com");
         assertThat(UserAccount.normalizeEmail("already@lower.com")).isEqualTo("already@lower.com");
+    }
+
+    @Test
+    void normalizeEmailShouldFoldTheKelvinSignToAsciiSoValidationMustRunBeforeIt() {
+        assertThat(UserAccount.normalizeEmail(" " + KELVIN_SIGN + "ate@example.com ")).isEqualTo("kate@example.com");
     }
 
     @Test
@@ -78,7 +85,7 @@ class UserAccountTest {
 
     static Stream<String> unacceptableEmails() {
         return Stream.of(EMAIL_255, "jane doe@example.com", "josé@example.com", "tab\t@example.com",
-                "del\u007F@example.com", " lead@example.com");
+                "del\u007F@example.com", " lead@example.com", KELVIN_SIGN + "ate@example.com");
     }
 
     @ParameterizedTest

@@ -54,8 +54,8 @@ public class UserAccount {
     }
 
     /**
-     * Expects the already normalised email. Checks only non-empty, the length and printable ASCII without spaces;
-     * it does not check the email format.
+     * Expects the trimmed email before lower-casing (lower-casing folds some non-ASCII characters into ASCII). Checks
+     * only non-empty, the length and printable ASCII without spaces; it does not check the email format.
      */
     public static boolean isAcceptableEmail(String normalized) {
         return normalized != null && !normalized.isEmpty() && normalized.length() <= MAX_EMAIL_LENGTH
