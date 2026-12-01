@@ -2,7 +2,7 @@
 name: quality-02-sonarcloud
 title: SonarQube Cloud gate - per-gate CI jobs, secretless Sonar scan with a blocking Quality Gate, and the Sonar baseline fixes
 type: task
-status: in-progress
+status: done
 target: other
 base_branch: main
 base_commit: 7fd22048066d027bf1d8bc6d0189c9a74416dd3f
@@ -618,7 +618,7 @@ Record all before/after summaries in the Execution log.
   5. Re-run the Phase Verify.
 
   Covers: AC6, AC7
-- [ ] **T3.3** RUN the PR evidence, after the PR into `main` is open:
+- [x] **T3.3** RUN the PR evidence, after the PR into `main` is open:
   1. Record in the Execution log the user's confirmation (2026-12-01) that Automatic Analysis is OFF.
   2. `gh pr checks <PR> --watch` -> `Tests and coverage`, `Checkstyle`, `SpotBugs`, `SonarQube Cloud analysis` and `Build and test (JDK 21)` all pass, and no other listed row fails.
   3. Run the three read-only Sonar calls (Commands "Sonar status") for `pullRequest=<PR>`:
@@ -633,7 +633,7 @@ Record all before/after summaries in the Execution log.
      Record both raw JSON answers in the Execution log, or the UI values if a call needs authentication (manual). If the definition is "previous version", add a note to the Execution log that D12 may apply after merge.
 
   Covers: AC9, AC10, AC11
-- [ ] **T3.4** RUN the negative CI check (A10), once the slice branch is pushed:
+- [x] **T3.4** RUN the negative CI check (A10), once the slice branch is pushed:
   0. On `feature/quality-02-sonarcloud`, `git status --porcelain` must print nothing. If it does, commit the PRP and Execution log changes first; never stash or discard them. Record the slice head with `git log -1 --format=%H` in the Execution log.
   1. `git switch -c feature/quality-02-negative-check`.
   2. Add `import java.util.*;` to `src/main/java/com/example/ecommerce/EcommerceApplication.java`.
@@ -752,3 +752,6 @@ A red `SonarQube Cloud analysis` on the first `main` push is not a rollback trig
 - 2026-12-02: T3.3 step 2: `gh pr checks 9` at bf393ea (run 46700295838) -> Tests and coverage pass 45s, Checkstyle pass 15s, SpotBugs pass 31s, SonarQube Cloud analysis pass 1m4s, Build and test (JDK 21) pass 4s; also listed: SonarCloud Code Analysis (SonarQube Cloud's own PR check) pass.
 - 2026-12-02: T3.3 step 3 (pullRequest=9): project_status -> "status":"OK" (new reliability/security/maintainability 1, new coverage 100.0, duplication 0.0, hotspots reviewed 100.0); issues -> "total":0; hotspots TO_REVIEW -> total 0.
 - 2026-12-02: T3.3 step 6 (main before merge): project_status branch=main -> {"projectStatus":{"status":"NONE","conditions":[],"periods":[]}} (no CI-based analysis on main yet). new_code_periods/show -> {"errors":[{"msg":"Unknown url : /api/new_code_periods/show"}]}: the endpoint is not public on SonarQube Cloud, so the new-code definition is a MANUAL check in the UI (Administration > New Code); A14 unverified; D12 applies if main's first analysis fails.
+- 2026-12-02: T3.4 negative CI check. Step 0: tracked tree clean (`git status --porcelain --untracked-files=no` empty; the only untracked file is `PRPs/login-roadmap.md`, not part of this slice, never staged), slice head 04c14c1a9ed0b7f9e1a92c45a16cd6e6060d18e6. Draft PR #10 (`feature/quality-02-negative-check` -> `feature/quality-02-sonarcloud`, planted `import java.util.*;`): Build and test (JDK 21) fail, Checkstyle fail, SonarQube Cloud analysis skipping, SpotBugs pass, Tests and coverage pass (AC8). Cleanup: switched back, `gh pr close 10 --delete-branch` (local + remote branch deleted), tracked tree clean, head still 04c14c1a9ed0b7f9e1a92c45a16cd6e6060d18e6.
+- 2026-12-02: PR #9 at 04c14c1: all 5 rows pass again (plus SonarCloud Code Analysis).
+- 2026-12-02: prp-validator PASS at 04c14c1: AC1-AC11 MET (230 tests, 0 Checkstyle, 0 SpotBugs, actionlint clean, ci.yml blob bf49c951, PR #9 5 rows green, Sonar gate OK / 0 issues / 0 hotspots, negative PR #10 as expected). Post-merge main check and A14 MANUAL by design. Status done.
