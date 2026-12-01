@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.time.Year;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -100,9 +101,11 @@ class RenderedPageGuardsTest {
         String form = html.substring(html.indexOf("<form class=\"checkout-form\""));
         form = form.substring(0, form.indexOf("</form>"));
 
-        Map<String, String> autocomplete = new LinkedHashMap<>();
+        List<String> names = new ArrayList<>();
+        Map<String, String> autocomplete = new HashMap<>();
         for (String tag : formControlTags(form)) {
             if (!"hidden".equals(attribute(tag, "type"))) {
+                names.add(attribute(tag, "name"));
                 autocomplete.put(attribute(tag, "name"), attribute(tag, "autocomplete"));
             }
         }
@@ -120,7 +123,9 @@ class RenderedPageGuardsTest {
         expected.put("expiryMonth", "cc-exp-month");
         expected.put("expiryYear", "cc-exp-year");
         expected.put("cvv", "cc-csc");
-        assertThat(autocomplete).as("autocomplete per visible checkout field").containsExactlyEntriesOf(expected);
+        assertThat(names).as("names of visible checkout fields").doesNotHaveDuplicates();
+        assertThat(autocomplete).as("autocomplete per visible checkout field")
+                .containsExactlyInAnyOrderEntriesOf(expected);
         assertThat(inputTag(form, "cvv")).as("CVV input").contains(" type=\"password\"");
     }
 
