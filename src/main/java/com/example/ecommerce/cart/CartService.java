@@ -115,7 +115,7 @@ public class CartService {
 
         subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = subtotal;
-        return new CartView(List.copyOf(cartLines), subtotal, total, itemCount, List.copyOf(notices),
+        return new CartView(cartLines, subtotal, total, itemCount, notices,
                 checkoutAllowed && !cartLines.isEmpty());
     }
 
