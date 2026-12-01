@@ -32,6 +32,26 @@
 		<checkstyle.version>10.26.1</checkstyle.version>
 		<spotbugs-plugin.version>4.8.6.6</spotbugs-plugin.version>
 		<jacoco-plugin.version>0.8.16</jacoco-plugin.version>
+		<sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
+		<!-- SonarQube Cloud (quality D3). sonar.qualitygate.wait is passed only by CI. -->
+		<sonar.organization>aplintell</sonar.organization>
+		<sonar.projectKey>aplintell_ecommerce-app</sonar.projectKey>
+		<sonar.host.url>https://sonarcloud.io</sonar.host.url>
+		<!-- Never analyse .github: it would raise GitHub Actions hotspots. -->
+		<sonar.sources>pom.xml,src/main/java,src/main/resources</sonar.sources>
+		<sonar.tests>src/test/java</sonar.tests>
+		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+		<!-- Rules that cannot read Thymeleaf (quality D5). New entries only through /prp-plan with a D/A entry. -->
+		<sonar.issue.ignore.multicriteria>e1,e2,e3</sonar.issue.ignore.multicriteria>
+		<!-- e1: every page gets its title element from the fragments/layout head fragment (th:replace), which the rule cannot follow. -->
+		<sonar.issue.ignore.multicriteria.e1.ruleKey>Web:PageWithoutTitleCheck</sonar.issue.ignore.multicriteria.e1.ruleKey>
+		<sonar.issue.ignore.multicriteria.e1.resourceKey>src/main/resources/templates/**/*.html</sonar.issue.ignore.multicriteria.e1.resourceKey>
+		<!-- e2: cart quantity inputs use a per-line dynamic th:id/th:for pair ('qty-' + productId), which the rule cannot evaluate. -->
+		<sonar.issue.ignore.multicriteria.e2.ruleKey>Web:InputWithoutLabelCheck</sonar.issue.ignore.multicriteria.e2.ruleKey>
+		<sonar.issue.ignore.multicriteria.e2.resourceKey>src/main/resources/templates/cart/view.html</sonar.issue.ignore.multicriteria.e2.resourceKey>
+		<!-- e3: the CVV input stays masked (type="password", autocomplete="cc-csc") on purpose; card data must not be shown. -->
+		<sonar.issue.ignore.multicriteria.e3.ruleKey>Web:S6840</sonar.issue.ignore.multicriteria.e3.ruleKey>
+		<sonar.issue.ignore.multicriteria.e3.resourceKey>src/main/resources/templates/checkout/form.html</sonar.issue.ignore.multicriteria.e3.resourceKey>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -106,6 +126,15 @@
 	</dependencies>
 
 	<build>
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<groupId>org.sonarsource.scanner.maven</groupId>
+					<artifactId>sonar-maven-plugin</artifactId>
+					<version>${sonar-maven-plugin.version}</version>
+				</plugin>
+			</plugins>
+		</pluginManagement>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

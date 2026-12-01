@@ -593,8 +593,8 @@ Record all before/after summaries in the Execution log.
 7. Aggregate logic check (Commands) -> `0, 0, 1, 1, 1, 1, 1`.
 8. Commit `pom.xml` and `.github/workflows/ci.yml`.
 
-- [ ] **T2.1** MODIFY `pom.xml`: add the `sonar-maven-plugin.version` property, the Sonar properties, the e1-e3 exclusions with their reason comments, and the `pluginManagement` block, exactly per Contracts "pom.xml". Use tab indentation as in the existing file. Pattern: `pom.xml:29-35`, `pom.xml:108-113`. Covers: AC5, AC6
-- [ ] **T2.2** MODIFY `.github/workflows/ci.yml`: replace the whole file with exactly the Contracts text, with LF endings, one trailing LF and no secrets. Pattern: `.github/workflows/ci.yml:1-41`. Covers: AC7, AC9, AC11
+- [x] **T2.1** MODIFY `pom.xml`: add the `sonar-maven-plugin.version` property, the Sonar properties, the e1-e3 exclusions with their reason comments, and the `pluginManagement` block, exactly per Contracts "pom.xml". Use tab indentation as in the existing file. Pattern: `pom.xml:29-35`, `pom.xml:108-113`. Covers: AC5, AC6
+- [x] **T2.2** MODIFY `.github/workflows/ci.yml`: replace the whole file with exactly the Contracts text, with LF endings, one trailing LF and no secrets. Pattern: `.github/workflows/ci.yml:1-41`. Covers: AC7, AC9, AC11
 
 ### Phase 3: Rendered-output tests, regression and CI evidence
 **Agent:** test-writer
@@ -746,3 +746,4 @@ A red `SonarQube Cloud analysis` on the first `main` push is not a rollback trig
 - 2026-12-01: refactor baselines (D10 RED equivalents) `mvnw clean test -Dtest=ProductControllerTest,ProductRepositoryTest,CheckoutFlowIntegrationTest,CheckoutGatewayErrorIntegrationTest` -> 22 / 15 / 14 / 1 = 52 tests, 0 failures, BUILD SUCCESS.
 - 2026-12-01: RED T1.0: 3 tests failing - assertion failures only (10 checkout inputs and the quantity input lack a literal id; scan lists 11 offenders); no compile errors. Command: `mvnw test -Dtest=TemplateFieldIdsTest` -> Tests run: 3, Failures: 3, Errors: 0.
 - 2026-12-01: Phase 1 verified by the orchestrator: clean verify -> 227 tests, 0 failures, 0 Checkstyle, BugInstance size 0, BUILD SUCCESS. Refactor counts unchanged (22/15/14/1). TemplateFieldIdsTest 3/3 green. `\bescape\(` and old regexes: no matches. CheckoutFlowIntegrationTest 499 lines. Deviation (process only): developer restored CRLF line endings after a sed edit; diff shows only intended lines.
+- 2026-12-02: Phase 2 verified by the orchestrator (no RED: config-only): clean verify -> 227 tests, 0 Checkstyle, BugInstance size 0, BUILD SUCCESS; 13 `<sonar.` pom lines; actionlint 1.7.12 -> exit 0, no output; aggregate logic check 0,0,1,1,1,1,1 (developer). ci.yml blob `bf49c951c922c8fa4c8457410ff129246e0944bf` = Contracts text (AC7).
