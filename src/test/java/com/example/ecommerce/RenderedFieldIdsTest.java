@@ -8,10 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.example.ecommerce.support.CheckoutFields;
 import com.example.ecommerce.support.SeedData;
 
 import org.assertj.core.api.SoftAssertions;
@@ -31,11 +31,6 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest
 @AutoConfigureMockMvc
 class RenderedFieldIdsTest {
-
-    private static final List<String> CHECKOUT_FIELDS = List.of(
-            "fullName", "email", "addressLine1", "addressLine2", "city",
-            "postalCode", "country", "cardholderName", "expiryMonth", "expiryYear",
-            "cardNumber", "cvv");
 
     @Autowired
     private MockMvc mockMvc;
@@ -61,7 +56,7 @@ class RenderedFieldIdsTest {
                 .andReturn());
 
         SoftAssertions.assertSoftly(softly -> {
-            for (String field : CHECKOUT_FIELDS) {
+            for (String field : CheckoutFields.ALL) {
                 softly.assertThat(html)
                         .as("label and name for %s", field)
                         .contains("for=\"" + field + "\"", "name=\"" + field + "\"");
