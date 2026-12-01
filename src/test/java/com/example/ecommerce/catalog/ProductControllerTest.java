@@ -25,6 +25,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 class ProductControllerTest {
 
+    private static final Pattern INPUT_TAG = Pattern.compile("<input\\b[^>]*+>");
+    private static final Pattern HREF_ATTR = Pattern.compile("\\bhref=\"([^\"]*+)\"");
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -164,14 +167,10 @@ class ProductControllerTest {
         // "e" matches more than 12 active products.
         String html = body(get("/products").param("q", "e"));
 
-        Matcher next = Pattern.compile("<a[^>]*href=\"([^\"]*)\"[^>]*>Next").matcher(html);
-        assertThat(next.find()).as("next link present").isTrue();
-        assertThat(next.group(1)).contains("q=e").contains("page=1");
+        assertThat(hrefOfLink(html, "Next")).contains("q=e").contains("page=1");
 
         String page2 = body(get("/products").param("q", "e").param("page", "1"));
-        Matcher prev = Pattern.compile("<a[^>]*href=\"([^\"]*)\"[^>]*>&laquo; Previous").matcher(page2);
-        assertThat(prev.find()).as("previous link present").isTrue();
-        assertThat(prev.group(1)).contains("q=e").contains("page=0");
+        assertThat(hrefOfLink(page2, "&laquo; Previous")).contains("q=e").contains("page=0");
     }
 
     @Test
@@ -180,9 +179,7 @@ class ProductControllerTest {
         String html = body(get("/products").param("q", "o").param("category", "electronics").param("page", "5"));
 
         assertThat(html).contains("No products found");
-        Matcher back = Pattern.compile("<a[^>]*href=\"([^\"]*)\"[^>]*>Back to first page").matcher(html);
-        assertThat(back.find()).isTrue();
-        assertThat(back.group(1)).contains("q=o").contains("category=electronics").contains("page=0");
+        assertThat(hrefOfLink(html, "Back to first page")).contains("q=o").contains("category=electronics").contains("page=0");
     }
 
     @Test
@@ -214,9 +211,7 @@ class ProductControllerTest {
         assertThat(html).contains("Aurora 4K Laptop", "4K display", "$1,234.56", "Electronics", "In stock");
         assertThat(html).containsPattern("<form[^>]*action=\"/cart/items\"[^>]*method=\"post\"");
         assertThat(html).contains("name=\"_csrf\"");
-        Matcher quantity = Pattern.compile("<input[^>]*name=\"quantity\"[^>]*>").matcher(html);
-        assertThat(quantity.find()).isTrue();
-        assertThat(quantity.group()).contains("value=\"1\"").contains("min=\"1\"");
+        assertThat(inputTag(html, "quantity")).contains("value=\"1\"").contains("min=\"1\"");
         assertThat(html).containsPattern("<input[^>]*name=\"productId\"[^>]*value=\"" + id + "\"");
         assertThat(html).containsPattern("<button type=\"submit\">Add to cart</button>");
     }
@@ -255,6 +250,26 @@ class ProductControllerTest {
                 .andExpect(view().name("error/404"))
                 .andReturn();
         assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("Not found");
+    }
+
+    /** href of the first link whose text starts with {@code text} (linear possessive patterns, java:S8786). */
+    private static String hrefOfLink(String html, String text) {
+        Matcher link = Pattern.compile("<a\\b([^>]*+)>" + Pattern.quote(text)).matcher(html);
+        assertThat(link.find()).as("link %s present", text).isTrue();
+        Matcher href = HREF_ATTR.matcher(link.group(1));
+        assertThat(href.find()).as("href of link %s", text).isTrue();
+        return href.group(1);
+    }
+
+    /** First rendered input with the given name (linear possessive pattern, java:S8786). */
+    private static String inputTag(String html, String name) {
+        Matcher input = INPUT_TAG.matcher(html);
+        while (input.find()) {
+            if (input.group().contains("name=\"" + name + "\"")) {
+                return input.group();
+            }
+        }
+        throw new AssertionError("input " + name + " not rendered");
     }
 
     private static int countOccurrences(String haystack, String needle) {
