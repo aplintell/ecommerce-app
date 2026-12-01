@@ -2,7 +2,7 @@
 name: login-01-account-store
 title: "Login series 01: account store - user_account table, bcrypt encoder bean and AccountService.register (no UI)"
 type: feature
-status: in-progress
+status: done
 target: backend
 base_branch: main
 base_commit: 3a5cc11ad33bd221e7cff5718eb85e5a89368d4c
@@ -496,7 +496,7 @@ Not needed. This slice adds no route, page or other user-visible behaviour (road
   4. Coverage check (Commands): each `com.example.ecommerce.account` row (`UserAccount`, `LengthLimitedPasswordEncoder`, `DuplicateEmailException`, `AccountService`) has `BRANCH_MISSED` = 0 and `LINE_MISSED` = 0, and the `SecurityConfig` row has `LINE_MISSED` = 0. If not, add the missing test in this phase. A `LINE_MISSED` on `UserAccount` is most likely the protected JPA constructor. Cover it with a read in a fresh persistence context (for example `findByEmail` in a `@SpringBootTest` method, outside the saving transaction), never through reflection.
 
   Covers: AC1, AC5, AC10, AC11
-- [ ] **T3.3** RUN the PR evidence, after the PR into `main` is open:
+- [x] **T3.3** RUN the PR evidence, after the PR into `main` is open:
   1. `gh pr checks <PR> --watch` -> `Tests and coverage`, `Checkstyle`, `SpotBugs`, `SonarQube Cloud analysis` and `Build and test (JDK 21)` all pass, and no other listed row fails.
   2. Run the three read-only Sonar calls (Commands "Sonar status") for `pullRequest=<PR>`:
      - `project_status` -> `"status":"OK"`;
@@ -580,3 +580,5 @@ Not needed. This slice adds no route, page or other user-visible behaviour (road
 - 2026-12-02: RED T2.0: AccountServiceTest (20) + AccountServiceIntegrationTest (2) fail at testCompile with `cannot find symbol` only for AccountService and DuplicateEmailException; checkstyle 0. Command: `mvnw test -Dtest=AccountServiceTest,AccountServiceIntegrationTest`.
 - 2026-12-02: Phase 2 verified by the orchestrator: focused 22/22; clean verify -> 309 tests, 0 failures, 0 Checkstyle, BugInstance size 0; JaCoCo: UserAccount, LengthLimitedPasswordEncoder, AccountService, DuplicateEmailException all 0 missed instructions/branches/lines. AccountService has no @Transactional, no logger, no chained cause. A9 not needed.
 - 2026-12-02: Phase 3 T3.1/T3.2 verified: AccountRegistrationEdgeCaseTest 6/6 (delegatesTo works on the Spring Data proxy; fallback not needed); clean verify -> 315 tests, 0 Checkstyle, BugInstance size 0; scope: only A under src/test/java/.../account/, A for 5 account classes + V3, M SecurityConfig (0 removed lines, 11 added); no templates/static/README/V1/V2/pom/.github change; JaCoCo: all account classes 0 missed branches/lines, SecurityConfig LINE_MISSED 0.
+- 2026-12-02: draft PR #11 (https://github.com/aplintell/ecommerce-app/pull/11). T3.3: `gh pr checks 11` at 73f5399 -> Tests and coverage pass, Checkstyle pass, SpotBugs pass, SonarQube Cloud analysis pass, Build and test (JDK 21) pass; SonarCloud Code Analysis pass. Sonar PR 11: project_status OK (new coverage 100.0, duplication 0.0, hotspots reviewed 100.0); issues total 0; hotspots TO_REVIEW 0. No cause-preservation issue raised (A5 contingency not triggered).
+- 2026-12-02: prp-validator PASS at 73f5399: AC1-AC13 MET (315 tests, 0 Checkstyle, 0 SpotBugs, 100% account coverage, scope clean, SecurityConfig 0 removed lines, PR #11 6 rows green, Sonar OK / 0 issues / 0 hotspots); TDD red proofs in 9eb3b6c and b2d4a04; privacy verified. Status done.
