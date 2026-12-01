@@ -1,5 +1,6 @@
 package com.example.ecommerce.checkout;
 
+import static com.example.ecommerce.support.HtmlTags.inputTag;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.BEFORE_TEST_METHOD;
@@ -23,9 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+import com.example.ecommerce.support.CheckoutFields;
 import com.example.ecommerce.support.SeedData;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +60,6 @@ class CheckoutFlowIntegrationTest {
     static final String CVV = "7373";
     /** The CVV as a standalone token (not part of a longer alphanumeric run such as a UUID). */
     static final String CVV_TOKEN = "(?<![0-9A-Za-z])" + CVV + "(?![0-9A-Za-z])";
-    static final Pattern INPUT_TAG = Pattern.compile("<input\\b[^>]*+>");
 
     static final String DECLINED_MESSAGE = "Your card was declined. Please use a different card.";
 
@@ -138,17 +137,6 @@ class CheckoutFlowIntegrationTest {
         assertThat(inputTag(html, "cvv")).doesNotContain("value=");
     }
 
-    /** First rendered input with the given name (linear possessive pattern, java:S8786). */
-    private static String inputTag(String html, String name) {
-        Matcher input = INPUT_TAG.matcher(html);
-        while (input.find()) {
-            if (input.group().contains("name=\"" + name + "\"")) {
-                return input.group();
-            }
-        }
-        throw new AssertionError("input " + name + " not rendered");
-    }
-
     // ---- happy path ----
 
     @Test
@@ -161,8 +149,7 @@ class CheckoutFlowIntegrationTest {
                 .andExpect(view().name("checkout/form"))
                 .andReturn());
         assertThat(form).contains("Order summary", "Aurora 4K Laptop", "$1,234.56");
-        for (String field : List.of("fullName", "email", "addressLine1", "addressLine2", "city", "postalCode",
-                "country", "cardholderName", "cardNumber", "expiryMonth", "expiryYear", "cvv")) {
+        for (String field : CheckoutFields.ALL) {
             assertThat(form).as("field %s", field).contains("name=\"" + field + "\"");
         }
         assertCardInputsHaveNoValue(form);

@@ -1,5 +1,6 @@
 package com.example.ecommerce.catalog;
 
+import static com.example.ecommerce.support.HtmlTags.inputTag;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -25,7 +26,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 class ProductControllerTest {
 
-    private static final Pattern INPUT_TAG = Pattern.compile("<input\\b[^>]*+>");
     private static final Pattern HREF_ATTR = Pattern.compile("\\bhref=\"([^\"]*+)\"");
 
     @Autowired
@@ -259,17 +259,6 @@ class ProductControllerTest {
         Matcher href = HREF_ATTR.matcher(link.group(1));
         assertThat(href.find()).as("href of link %s", text).isTrue();
         return href.group(1);
-    }
-
-    /** First rendered input with the given name (linear possessive pattern, java:S8786). */
-    private static String inputTag(String html, String name) {
-        Matcher input = INPUT_TAG.matcher(html);
-        while (input.find()) {
-            if (input.group().contains("name=\"" + name + "\"")) {
-                return input.group();
-            }
-        }
-        throw new AssertionError("input " + name + " not rendered");
     }
 
     private static int countOccurrences(String haystack, String needle) {
