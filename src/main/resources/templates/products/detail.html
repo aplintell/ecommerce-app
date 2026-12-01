@@ -21,7 +21,7 @@
             <form class="add-to-cart" th:action="@{/cart/items}" th:object="${addToCartForm}" method="post">
                 <input type="hidden" th:field="*{productId}">
                 <label for="quantity">Quantity</label>
-                <input type="number" th:field="*{quantity}" min="1" max="99" step="1" required>
+                <input type="number" id="quantity" th:field="*{quantity}" min="1" max="99" step="1" required>
                 <button type="submit" th:if="${product.inStock}">Add to cart</button>
                 <button type="submit" th:unless="${product.inStock}" disabled>Out of stock</button>
             </form>

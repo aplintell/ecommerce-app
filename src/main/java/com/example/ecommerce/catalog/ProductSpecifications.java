@@ -30,13 +30,13 @@ public final class ProductSpecifications {
      * Percent, underscore, backslash and exclamation mark in the term are matched literally.
      */
     public static Specification<Product> matches(String term) {
-        String pattern = "%" + escape(term.toLowerCase(Locale.ROOT)) + "%";
+        String pattern = "%" + escapeLikeTerm(term.toLowerCase(Locale.ROOT)) + "%";
         return (root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get("name")), pattern, ESCAPE),
                 cb.like(cb.lower(root.get("description")), pattern, ESCAPE));
     }
 
-    static String escape(String term) {
+    static String escapeLikeTerm(String term) {
         // The escape character itself must be escaped first, otherwise the escapes added below would be doubled.
         return term.replace("!", "!!")
                 .replace("%", "!%")
