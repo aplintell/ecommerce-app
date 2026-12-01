@@ -9,7 +9,7 @@ created: 2026-12-01
 
 ## Goal
 Give `main` (which has no CI today) a blocking, $0 quality pipeline:
-- Every push and PR to `main` and `feature/**` builds the app, runs the full test suite, Checkstyle (a lean "risky + messy" ruleset) and SpotBugs, and produces a JaCoCo coverage report. Any finding fails CI.
+- Every push to `main` and every PR builds the app, runs the full test suite, Checkstyle (a lean "risky + messy" ruleset) and SpotBugs, and produces a JaCoCo coverage report. Any finding fails CI.
 - Where the SonarQube Cloud Free plan allows it (push to `main`, PRs into `main`), a secretless (OIDC) SonarQube Cloud scan waits for the Quality Gate, and a failed gate fails CI.
 
 Existing findings are fixed, or excluded narrowly with documented reasons where they are tool false positives, so CI is green from day one. The work ships in two trunk slices: first the local static gate with the CI build job, then the SonarQube Cloud job.
