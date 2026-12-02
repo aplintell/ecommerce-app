@@ -1024,12 +1024,12 @@ There are no compile errors and no context failures, because the property exists
 2. `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp clean verify` -> BUILD SUCCESS, 0 Checkstyle violations, `BugInstance size is 0` (no regression so far).
 3. Commit `feat(account): store pending sign-up attempts without enumeration [auth 01/09]`: `SignUpService.java` and the 2 tests.
 
-- [ ] **T3.0** TEST: CREATE per Contracts "Test classes" 5 and 6:
+- [x] **T3.0** TEST: CREATE per Contracts "Test classes" 5 and 6:
   - `src/test/java/com/example/ecommerce/account/SignUpServiceTest.java`;
   - `src/test/java/com/example/ecommerce/account/SignUpIntegrationTest.java`.
 
   Also CREATE the `SignUpService` skeleton (Contracts "RED skeletons"). Run focused Phase 3 and record the RED summary. Patterns: `CartServiceTest.java:27-48` (without line 28's `LENIENT` setting), `EcommerceApplicationTests.java:19-30,62-69`. Covers: AC3, AC4, AC5, AC11
-- [ ] **T3.1** MODIFY `src/main/java/com/example/ecommerce/account/SignUpService.java`: replace the skeleton with Contracts "SignUpService" exactly. Run focused Phase 3 -> 16/16. Pattern: `FakePaymentGateway.java:22`. Covers: AC4, AC5, AC11
+- [x] **T3.1** MODIFY `src/main/java/com/example/ecommerce/account/SignUpService.java`: replace the skeleton with Contracts "SignUpService" exactly. Run focused Phase 3 -> 16/16. Pattern: `FakePaymentGateway.java:22`. Covers: AC4, AC5, AC11
 
 ### Phase 4: Sign-up page
 **Agent:** `qa-tester` (T4.0), `fullstack-dev` (T4.1, T4.2)
@@ -1166,3 +1166,5 @@ There are no compile errors and no context failures, because the property exists
 - 2026-12-03 baseline on 3a5cc11: Tests run: 238, 0 Checkstyle violations, BugInstance size is 0, BUILD SUCCESS.
 - 2026-12-03 Phase 1 RED: 11 tests, 9 failures on assertions. GREEN: 11/11, full verify 249 tests, 0 Checkstyle, 0 SpotBugs. Commit 4e62775.
 - 2026-12-03 Phase 2 RED: PendingRegistrationSchemaTest 4/4 fail with 'expected: 1 but was: 0'. GREEN: 7/7 with EcommerceApplicationTests, full verify 253 tests, V1/V2 diff exit 0, 0 Checkstyle, 0 SpotBugs.
+- 2026-12-03 Phase 2 commit d83bdf0.
+- 2026-12-03 Phase 3 RED: SignUpServiceTest 12/12 and SignUpIntegrationTest 4/4 fail on assertions ('Wanted but not invoked', 'Expecting code to raise a throwable', 'Expected size: 1 but was: 0'). GREEN: 16/16, full verify 269 tests, 0 Checkstyle, 0 SpotBugs. Note: the Contracts text for two test literals is mojibake (josÃ©, â‚¬); the tests use é and € escapes instead.
