@@ -36,6 +36,7 @@ public class AccountService {
      *
      * @throws IllegalArgumentException if the email or the password is invalid
      * @throws DuplicateEmailException if an account already exists for the normalised email
+     * @throws IllegalStateException if storing fails on a constraint other than the email unique key (no cause chained)
      */
     public UserAccount register(String email, String rawPassword) {
         // Validate before lower-casing: toLowerCase folds non-ASCII such as U+212A KELVIN SIGN into ASCII.

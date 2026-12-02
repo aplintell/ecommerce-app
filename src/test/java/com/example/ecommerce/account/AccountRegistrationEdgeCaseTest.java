@@ -11,14 +11,18 @@ import java.time.Clock;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.AdditionalAnswers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 class AccountRegistrationEdgeCaseTest {
 
     private static final String RAW_VALID = "Zq9#x123";
@@ -110,7 +114,7 @@ class AccountRegistrationEdgeCaseTest {
     }
 
     @Test
-    void uniqueKeyViolationThroughTheRealRepositoryShouldMapToDuplicate() {
+    void uniqueKeyViolationThroughTheRealRepositoryShouldMapToDuplicate(CapturedOutput output) {
         String id = UUID.randomUUID().toString();
         String email = "race-" + id + DOMAIN;
         accountService.register(email, RAW_VALID);
@@ -128,6 +132,8 @@ class AccountRegistrationEdgeCaseTest {
                 .hasNoCause();
         assertThat(thrown.toString()).doesNotContain(email).doesNotContain(id);
         assertThat(stackTraceOf(thrown)).doesNotContain(email).doesNotContain(id);
+        // Hibernate's SQL error logger must not write the database message (it contains the email) to the logs.
+        assertThat(output.getAll()).doesNotContain(id);
 
         Long count = jdbc.queryForObject(COUNT_BY_EMAIL, Long.class, email);
         assertThat(count).isEqualTo(1L);

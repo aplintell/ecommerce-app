@@ -57,9 +57,9 @@ public class UserAccount {
      * Expects the trimmed email before lower-casing (lower-casing folds some non-ASCII characters into ASCII). Checks
      * only non-empty, the length and printable ASCII without spaces; it does not check the email format.
      */
-    public static boolean isAcceptableEmail(String normalized) {
-        return normalized != null && !normalized.isEmpty() && normalized.length() <= MAX_EMAIL_LENGTH
-                && normalized.chars().allMatch(UserAccount::isPrintableAsciiWithoutSpace);
+    public static boolean isAcceptableEmail(String trimmedEmail) {
+        return trimmedEmail != null && !trimmedEmail.isEmpty() && trimmedEmail.length() <= MAX_EMAIL_LENGTH
+                && trimmedEmail.chars().allMatch(UserAccount::isPrintableAsciiWithoutSpace);
     }
 
     public static boolean isAcceptablePassword(CharSequence raw) {
