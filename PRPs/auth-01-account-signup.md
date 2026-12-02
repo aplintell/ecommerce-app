@@ -1001,8 +1001,8 @@ Expect at least 8 failures; tests that assert `false` may already pass. There ar
 3. `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp compile checkstyle:check spotbugs:check` -> `You have 0 Checkstyle violations.`, `BugInstance size is 0`.
 4. Commit `feat(account): pending_registration table, entity and repository [auth 01/09]`: V3, the 2 classes, `application.properties` and the test.
 
-- [ ] **T2.0** TEST `src/test/java/com/example/ecommerce/account/PendingRegistrationSchemaTest.java`: CREATE per Contracts "Test classes" 4. Run focused Phase 2 and record the RED summary. Pattern: `EcommerceApplicationTests.java:42-48`. Covers: AC1
-- [ ] **T2.1** CREATE these exactly per Contracts "V3", "PendingRegistration" and "PendingRegistrationRepository":
+- [x] **T2.0** TEST `src/test/java/com/example/ecommerce/account/PendingRegistrationSchemaTest.java`: CREATE per Contracts "Test classes" 4. Run focused Phase 2 and record the RED summary. Pattern: `EcommerceApplicationTests.java:42-48`. Covers: AC1
+- [x] **T2.1** CREATE these exactly per Contracts "V3", "PendingRegistration" and "PendingRegistrationRepository":
   - `src/main/resources/db/migration/V3__create_pending_registration.sql`;
   - `src/main/java/com/example/ecommerce/account/PendingRegistration.java`;
   - `src/main/java/com/example/ecommerce/account/PendingRegistrationRepository.java`.
@@ -1163,3 +1163,6 @@ There are no compile errors and no context failures, because the property exists
 ## Execution log
 (Written during the build only.)
 - 2026-12-03 build started on branch `feature/auth-01-account-signup` (base 3a5cc11); status approved -> in-progress.
+- 2026-12-03 baseline on 3a5cc11: Tests run: 238, 0 Checkstyle violations, BugInstance size is 0, BUILD SUCCESS.
+- 2026-12-03 Phase 1 RED: 11 tests, 9 failures on assertions. GREEN: 11/11, full verify 249 tests, 0 Checkstyle, 0 SpotBugs. Commit 4e62775.
+- 2026-12-03 Phase 2 RED: PendingRegistrationSchemaTest 4/4 fail with 'expected: 1 but was: 0'. GREEN: 7/7 with EcommerceApplicationTests, full verify 253 tests, V1/V2 diff exit 0, 0 Checkstyle, 0 SpotBugs.
