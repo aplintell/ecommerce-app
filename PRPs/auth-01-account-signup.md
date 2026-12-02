@@ -1,4 +1,4 @@
----
+﻿---
 name: auth-01-account-signup
 title: Sign-up page and pending registrations - no account before confirmation, bcrypt hashes, no account enumeration
 type: feature
@@ -53,9 +53,9 @@ Ship the first slice of the `auth` series (`PRPs/auth-roadmap.md`): a shopper ca
 - **AC2 Rules.** Given `AccountRules`, then:
   - `normalizeEmail("  Jane.Doe@Example.COM ")` is `"jane.doe@example.com"`, and `normalizeEmail(null)` is `null`;
   - `isAcceptableEmail` is `true` for `"jane@example.com"` and for the 254-character `EMAIL_254` of Contracts;
-  - it is `false` for `null`, `""`, the 255-character `EMAIL_255`, `"jane doe@example.com"`, `"josé@example.com"` and `"\u212Aelvin@example.com"` (KELVIN SIGN);
-  - `isAcceptablePassword` is `false` for `null`, `"Zq9#x12"` (7 characters), `"a".repeat(73)` and `"€".repeat(25)` (75 bytes);
-  - it is `true` for `"Zq9#x123"`, `"a".repeat(72)`, `"€".repeat(24)` (72 bytes) and `" ".repeat(8)`;
+  - it is `false` for `null`, `""`, the 255-character `EMAIL_255`, `"jane doe@example.com"`, `"josÃ©@example.com"` and `"\u212Aelvin@example.com"` (KELVIN SIGN);
+  - `isAcceptablePassword` is `false` for `null`, `"Zq9#x12"` (7 characters), `"a".repeat(73)` and `"â‚¬".repeat(25)` (75 bytes);
+  - it is `true` for `"Zq9#x123"`, `"a".repeat(72)`, `"â‚¬".repeat(24)` (72 bytes) and `" ".repeat(8)`;
   - `passwordTooLong` is `true` exactly when the UTF-8 length is over 72 bytes, and `false` for `null`.
 - **AC3 Password encoder.** Given the application context, then there is exactly one `PasswordEncoder` bean, and it is a `LengthLimitedPasswordEncoder`. For that encoder:
   - `encode("Zq9#x123")` starts with `{bcrypt}$2` and `matches("Zq9#x123", hash)` is `true`;
@@ -72,8 +72,8 @@ Ship the first slice of the `auth` series (`PRPs/auth-roadmap.md`): a shopper ca
     - `createdAt` `2026-12-02T10:00:00Z`;
     - `expiresAt` `2026-12-09T10:00:00Z`.
   - It calls `passwordEncoder.encode("Zq9#x123")` exactly once and `repository.save` exactly once, and nothing else on either mock (it never reads existing rows).
-  - When the email fails `AccountRules.isAcceptableEmail` after trimming, then it throws `IllegalArgumentException("Email is invalid")`. Inputs: `null`, `""`, `"   "`, `"jane doe@example.com"`, `"josé@example.com"`.
-  - When the password fails `isAcceptablePassword`, then it throws `IllegalArgumentException("Password is invalid")`. Inputs: `null`, `""`, `"Zq9#x12"`, `"a".repeat(73)`, `"€".repeat(25)`.
+  - When the email fails `AccountRules.isAcceptableEmail` after trimming, then it throws `IllegalArgumentException("Email is invalid")`. Inputs: `null`, `""`, `"   "`, `"jane doe@example.com"`, `"josÃ©@example.com"`.
+  - When the password fails `isAcceptablePassword`, then it throws `IllegalArgumentException("Password is invalid")`. Inputs: `null`, `""`, `"Zq9#x12"`, `"a".repeat(73)`, `"â‚¬".repeat(25)`.
   - Neither exception has a cause, and neither the repository nor the encoder is called.
 - **AC5 Repeat attempts never replace each other.** Given the real repository and encoder, when `signUp("rep-<uuid>@example.com", "Zq9#x123")` and then `signUp("REP-<uuid>@EXAMPLE.COM", "Other#9876")` run, then:
   - `findByEmailOrderByIdAsc("rep-<uuid>@example.com")` returns 2 rows;
@@ -110,11 +110,11 @@ Ship the first slice of the `auth` series (`PRPs/auth-roadmap.md`): a shopper ca
   | `` (empty) | `Zq9#x123` | `Email is required` |
   | `   ` (spaces) | `Zq9#x123` | `Email is required` |
   | `not-an-email` | `Zq9#x123` | `Email is invalid` |
-  | `josé-<uuid>@example.com` | `Zq9#x123` | `Email is invalid` |
+  | `josÃ©-<uuid>@example.com` | `Zq9#x123` | `Email is invalid` |
   | `EMAIL_255` | `Zq9#x123` | `Email must be at most 254 characters` |
   | valid | `Zq9#x12` | `Password must be 8 to 72 characters` |
   | valid | `"a".repeat(73)` | `Password must be 8 to 72 characters` |
-  | valid | `"€".repeat(25)` | `Password is too long` |
+  | valid | `"â‚¬".repeat(25)` | `Password is too long` |
   | valid | (parameter absent) | `Password is required` |
 - **AC10 Check-email page.** When `GET /signup/check-email`, then the response is `200` with view `account/check-email`. The page has:
   - exactly one `<title>` `Check your email | Shop` and `<h1>Check your email</h1>`;
@@ -808,9 +808,9 @@ The error codes `email.notAscii` and `password.tooLong` have no entry in `messag
      - `verify(passwordEncoder).encode("Zq9#x123")`;
      - `verify(repository).save(any())`;
      - `verifyNoMoreInteractions(repository, passwordEncoder)`.
-   - `@ParameterizedTest @NullAndEmptySource @ValueSource(strings = {"   ", "jane doe@example.com", "josé@example.com"}) signUpShouldRejectAnUnacceptableEmail` (AC4): `IllegalArgumentException`, message `Email is invalid`, `hasNoCause()`, `verifyNoInteractions(repository, passwordEncoder)`.
+   - `@ParameterizedTest @NullAndEmptySource @ValueSource(strings = {"   ", "jane doe@example.com", "josÃ©@example.com"}) signUpShouldRejectAnUnacceptableEmail` (AC4): `IllegalArgumentException`, message `Email is invalid`, `hasNoCause()`, `verifyNoInteractions(repository, passwordEncoder)`.
    - `@ParameterizedTest @NullSource @MethodSource("invalidPasswords") signUpShouldRejectAnUnacceptablePassword` (AC4):
-     - `invalidPasswords()` is `Stream.of("", "Zq9#x12", "a".repeat(73), "€".repeat(25))`, with the email `jane@example.com`;
+     - `invalidPasswords()` is `Stream.of("", "Zq9#x12", "a".repeat(73), "â‚¬".repeat(25))`, with the email `jane@example.com`;
      - message `Password is invalid`, `hasNoCause()`, no interactions.
 6. **`SignUpIntegrationTest`** (T3.0, `@SpringBootTest @ExtendWith(OutputCaptureExtension.class)`, real `SignUpService`, `PendingRegistrationRepository` and `PasswordEncoder`, 4 tests). Covers AC3, AC5, AC11.
 
@@ -841,7 +841,7 @@ The error codes `email.notAscii` and `password.tooLong` have no entry in `messag
      - `secondBody.toLowerCase(Locale.ROOT)` contains neither `already` nor `in use` (D12);
      - `findByEmailOrderByIdAsc` has size 2, and row 0's hash equals `firstHash`.
    - `@ParameterizedTest @MethodSource invalidEmailShouldReRenderWithItsMessage` (AC9, the 5 email rows):
-     - the method source builds `josé-<uuid>` with a fresh uuid;
+     - the method source builds `josÃ©-<uuid>` with a fresh uuid;
      - `status().isOk()`, `view().name("account/signup")`;
      - the HTML contains `<p class="error">` + message and does not contain `Zq9#x123`;
      - `select count(*) from pending_registration where email = ? or email = ?` (as submitted, and lower-cased) is 0.
@@ -920,7 +920,7 @@ Expected new tests: 53, so 291 in total. AC13's floor of 280 allows for small di
   - `matches` and `upgradeEncoding` take `@Nullable` parameters.
 
   This was checked with `javap -v` on 2026-12-02. `LengthLimitedPasswordEncoder` mirrors these annotations with `org.jspecify.annotations.Nullable`, as in Contracts, so that the override does not narrow the contract (Sonar `java:S2638`). `jspecify` is transitive through `spring-core`; do not add it to the pom.
-- **Non-ASCII literals** (`josé`, `€`, `\u212A`) are fine: the build uses UTF-8 (`project.build.sourceEncoding`, Boot parent). Prefer the `\u` escape for U+212A, so the character is visible in reviews.
+- **Non-ASCII literals** (`josÃ©`, `â‚¬`, `\u212A`) are fine: the build uses UTF-8 (`project.build.sourceEncoding`, Boot parent). Prefer the `\u` escape for U+212A, so the character is visible in reviews.
 
 ## Commands
 **Every PowerShell call that runs `mvnw.cmd` must set JDK 21 itself (A11).** Each call is a new process, and the user-level `JAVA_HOME` (`jdk-26.0.1`) breaks SpotBugs. Prefix `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12";` to the command, as written in every row below, and run each row exactly as written. The Git Bash form is `export JAVA_HOME="/c/Program Files/Java/jdk-21.0.12"; bash ./mvnw ...`. CI uses `bash ./mvnw` on setup-java 21.
@@ -981,14 +981,14 @@ Expect at least 8 failures; tests that assert `false` may already pass. There ar
 3. `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp compile checkstyle:check spotbugs:check` -> `You have 0 Checkstyle violations.`, `BugInstance size is 0`, BUILD SUCCESS.
 4. Commit `feat(account): account rules and length-limited bcrypt encoder [auth 01/09]`, staging by path: the 2 main classes, `SecurityConfig.java` and the 3 tests.
 
-- [ ] **T1.0** TEST: CREATE these per Contracts "Test classes" 1-3:
+- [x] **T1.0** TEST: CREATE these per Contracts "Test classes" 1-3:
   - `src/test/java/com/example/ecommerce/account/AccountRulesTest.java`;
   - `LengthLimitedPasswordEncoderTest.java`;
   - `PasswordEncoderBeanTest.java`.
 
   Also CREATE the D3 skeletons `src/main/java/com/example/ecommerce/account/AccountRules.java` and `LengthLimitedPasswordEncoder.java` per Contracts "RED skeletons". Run focused Phase 1 and record the RED summary. Patterns: `CartServiceTest.java:27-48` (plain style), `EcommerceApplicationTests.java:19-30`. Covers: AC2, AC3
-- [ ] **T1.1** MODIFY `src/main/java/com/example/ecommerce/account/AccountRules.java`: replace the skeleton with Contracts "AccountRules" exactly. `AccountRulesTest` turns green. Covers: AC2
-- [ ] **T1.2** MODIFY `src/main/java/com/example/ecommerce/account/LengthLimitedPasswordEncoder.java` to Contracts "LengthLimitedPasswordEncoder". MODIFY `src/main/java/com/example/ecommerce/config/SecurityConfig.java`: add the imports and the `passwordEncoder()` bean, exactly per Contracts "SecurityConfig". Pattern: `SecurityConfig.java:27-33`. Covers: AC3
+- [x] **T1.1** MODIFY `src/main/java/com/example/ecommerce/account/AccountRules.java`: replace the skeleton with Contracts "AccountRules" exactly. `AccountRulesTest` turns green. Covers: AC2
+- [x] **T1.2** MODIFY `src/main/java/com/example/ecommerce/account/LengthLimitedPasswordEncoder.java` to Contracts "LengthLimitedPasswordEncoder". MODIFY `src/main/java/com/example/ecommerce/config/SecurityConfig.java`: add the imports and the `passwordEncoder()` bean, exactly per Contracts "SecurityConfig". Pattern: `SecurityConfig.java:27-33`. Covers: AC3
 
 ### Phase 2: Pending registration table, entity and repository
 **Agent:** `qa-tester` (T2.0), `fullstack-dev` (T2.1)
@@ -1093,8 +1093,8 @@ There are no compile errors and no context failures, because the property exists
 ## Edge cases and errors
 - **Email with surrounding spaces or mixed case** -> trimmed by the binder and lower-cased by the service, so every attempt for one address carries the same normalised email (AC4, AC5).
 - **Blank email** (`"   "`) -> `Email is required`, not `Email is invalid` (AC9).
-- **Non-ASCII email** (`josé@...`, KELVIN SIGN) -> `Email is invalid`. It is rejected before lower-casing (A1).
-- **A 72-character password of multi-byte characters** (`€` x 25 = 75 bytes) -> `Password is too long`, even though `@Size` passes (A2).
+- **Non-ASCII email** (`josÃ©@...`, KELVIN SIGN) -> `Email is invalid`. It is rejected before lower-casing (A1).
+- **A 72-character password of multi-byte characters** (`â‚¬` x 25 = 75 bytes) -> `Password is too long`, even though `@Size` passes (A2).
 - **Password of 8 spaces** -> accepted, because there are no composition rules (roadmap A3). It is never trimmed, so it must match exactly.
 - **Repeat sign-up for the same address, including a stranger's** -> a new, independent row with its own hash. The earlier attempt is never changed, no "already in use" error appears, and the response is identical (AC5, AC8, A14, roadmap D12).
 - **Two sign-ups racing for the same address** -> two rows. There is no unique key, so nothing fails and nothing needs mapping (A4).
