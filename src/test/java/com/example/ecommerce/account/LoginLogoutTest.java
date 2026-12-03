@@ -203,6 +203,24 @@ class LoginLogoutTest {
     }
 
     @Test
+    void logoutWithoutACartShouldLeaveNoSessionAndAGuest() throws Exception {
+        String email = confirmedAccount("nocart", GOOD_SECRET);
+        logIn(email);
+        assertThat(session.getAttribute(CART_ATTRIBUTE)).as("no cart before logout").isNull();
+
+        MvcResult result = mockMvc.perform(post("/logout").session(session).with(csrf()))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login?logout"))
+                .andReturn();
+
+        assertThat(session.isInvalid()).as("old session invalidated").isTrue();
+        assertThat(result.getRequest().getSession(false)).as("nothing to carry over, so no new session").isNull();
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isOk())
+                .andExpect(unauthenticated());
+    }
+
+    @Test
     void logoutWithoutCsrfShouldBeForbiddenAndKeepTheUserLoggedIn() throws Exception {
         String email = confirmedAccount("nocsrf", GOOD_SECRET);
         logIn(email);
