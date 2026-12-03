@@ -5,7 +5,7 @@ type: feature
 status: approved
 target: fullstack
 base_branch: main
-base_commit: 2ae90978b5112ef9a1b8e083110bac0b57f3bca8   # research base; slice 02 is planned on top (roadmap A19). Anchors that slice 02 changes are content-anchored, see Context "Anchor check"
+base_commit: 2ae90978b5112ef9a1b8e083110bac0b57f3bca8   # research base; slice 02 is planned on top (roadmap A19). Every anchor re-verified on the post-02 head 071548112428a0b92ea4532fec33dc6900bafcde (v4), see Context "Anchor check"
 branch: feature/auth-01-account-signup
 created: 2026-12-03
 confidence: 7            # configurer methods checked with javap on spring-security-config/web 7.1.2; residual risk: MockMvc session handling around logout and the Boot error page header
@@ -87,12 +87,12 @@ Login and logout send no email and publish nothing, so they do not affect the ru
   - a form with `action="/logout"` and `method="post"`, with a `_csrf` input;
   - `<button type="submit" class="account-logout">Log out</button>`.
 
-  It does not contain `href="/login"`. A 404 page (`GET /products/999999999`) shows the same signed-in header.
+  It does not contain `href="/login"`. A 404 page (`GET /products/999999999`) shows the same signed-in header. So does the 503 page of `POST /signup/confirm` when the confirmation fails on a lock after the retry (`ConfirmController.lockFailure`): it contains `Signed in as <strong>lock-hdr-<uuid>@example.com</strong>`.
 - **AC13 No sign-up link yet.** Neither the signed-in `/products` page nor `/login` contains `href="/signup` (roadmap A9; the link arrives in slice 08, which changes this test in an explicit task).
 - **AC14 Confirmed page links to login.** `GET /signup/confirmed` contains `<a class="button primary" href="/login">Log in</a>`.
 - **AC15 No email, no events.** No class added or changed by this slice references mail, Kafka or `email_request` (grep step in Commands).
 - **AC16 Gates.** `.\mvnw.cmd -B -ntp clean verify` passes:
-  - the build after slice 02 (338 planned; the Execution log of slice 02 gives the real number, N02) + 27 new tests = **N02 + 27** (365 planned);
+  - the build after slice 02 (**N02 = 343**, measured on `0715481`) + 28 new tests = **N02 + 28 = 371**;
   - 0 failures and 0 errors;
   - `You have 0 Checkstyle violations.` and `BugInstance size is 0`;
   - `jacoco.xml` present;
@@ -173,7 +173,14 @@ Every `path:line` above was checked on `base_commit` (`2ae90978b5112ef9a1b8e0831
 - `src/main/resources/templates/account/confirmed.html`: the line `    <a class="button" th:href="@{/products}">Continue shopping</a>` (slice 02 Contracts);
 - `src/main/java/com/example/ecommerce/account/ConfirmController.java`: the method `lockFailure` (slice 02 Contracts).
 
-**Before this PRP is approved**, once slice 02 is `done`, the planner re-verifies every `path:line` and both content anchors on the branch head after slice 02, records that head's SHA in the Revision log, and fills in N02 (slice 02's real test count).
+**Re-verified in v4** on the branch head after slice 02, `071548112428a0b92ea4532fec33dc6900bafcde` (`git diff --stat 2ae9097 0715481` touches none of the line-anchored files):
+- every `path:line` in "Patterns to follow" and Contracts holds unchanged (`SecurityConfig.java:1-44`, bean :29-35, import :9; `layout.html:11-30`, :20; `GlobalModelAdvice.java:26-34`, `Cart` import :5; `GlobalExceptionHandler.java:33-38`, `status` line :36; `signup.html:1-26`; `app.css:20`, `:50-52`, `:75-78`, `:80`; `CartControllerTest.java:37-57`; `SignUpSecurityTest.java:36-72`; `EcommerceApplicationTests.java:62-69`, import :17);
+- `confirmed.html`: the `Continue shopping` line exists at line 12;
+- `ConfirmController.lockFailure` exists at lines 77-85; its `mav.addObject("status", HttpStatus.SERVICE_UNAVAILABLE.value());` is line 83;
+- `ConfirmLockFailureTest.java` (slice 02) has one test, lines 50-71, and a `@MockitoBean ConfirmAccountService` at :47-48 (used by the v4 signed-in variant);
+- N02 = 343 (slice 02 Execution log, confirmed by a `clean verify` on `0715481`).
+
+The two content anchors stay content-anchored for the build; the line numbers above are for orientation.
 
 ### Contracts
 
@@ -375,7 +382,7 @@ public class SecurityConfig {
     }
 }
 ```
-Compared with `2ae9097`, this removes the `InMemoryUserDetailsManager` bean and its import, and `.formLogin(AbstractHttpConfigurer::disable)`.
+Compared with `2ae9097` (the file is identical on `0715481`), this removes the `InMemoryUserDetailsManager` bean and its import, and `.formLogin(AbstractHttpConfigurer::disable)`.
 
 **`GlobalModelAdvice`** - MODIFY `src/main/java/com/example/ecommerce/config/GlobalModelAdvice.java`:
 - add `import com.example.ecommerce.account.CurrentUser;` before `import com.example.ecommerce.cart.Cart;`;
@@ -448,13 +455,13 @@ Compared with `2ae9097`, this removes the `InMemoryUserDetailsManager` bean and 
 </html>
 ```
 
-**`templates/account/confirmed.html`** - MODIFY (created in slice 02): replace the line `    <a class="button" th:href="@{/products}">Continue shopping</a>` with:
+**`templates/account/confirmed.html`** - MODIFY (created in slice 02; line 12 on `0715481`): replace the line `    <a class="button" th:href="@{/products}">Continue shopping</a>` with:
 ```html
     <a class="button primary" th:href="@{/login}">Log in</a>
     <a class="button" th:href="@{/products}">Continue shopping</a>
 ```
 
-**`ConfirmController`** - MODIFY (created in slice 02; content-anchored): in the method `lockFailure`, after the line `mav.addObject("status", HttpStatus.SERVICE_UNAVAILABLE.value());`, add:
+**`ConfirmController`** - MODIFY (created in slice 02; content-anchored, line 83 on `0715481`): in the method `lockFailure`, after the line `mav.addObject("status", HttpStatus.SERVICE_UNAVAILABLE.value());`, add:
 ```java
         mav.addObject("currentUserEmail", CurrentUser.email());
 ```
@@ -511,8 +518,27 @@ private String confirmedAccount(String prefix, String secret) {
    - `notFoundPageShouldShowTheSignedInHeader` (AC12; `GET /products/999999999` → 404);
    - `headerAndLoginPageShouldNeverLinkToSignUp` (AC13);
    - `confirmedPageShouldLinkToLogIn` (AC14).
+5. **`ConfirmLockFailureTest`** (T3.0, slice 02's existing class; an explicit addition, testing-standards: the existing test `secondLockFailureShouldShowTheGenericErrorPage` is not changed, 1 new test). Covers AC12 (A6, the controller-local handler).
+   - add the import `import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;` directly after the existing `...SecurityMockMvcRequestPostProcessors.csrf;` import;
+   - add this method after `secondLockFailureShouldShowTheGenericErrorPage` (exact). `confirmAccountService` is the class's `@MockitoBean`, so the token needs no `ConfirmationStore`:
+```java
 
-Expected: 6 + 12 + 3 + 6 = **27 new**, and 0 removed.
+    @Test
+    void lockFailurePageShouldShowTheSignedInHeader() throws Exception {
+        String email = "lock-hdr-" + UUID.randomUUID() + "@example.com";
+        when(confirmAccountService.confirm(any())).thenThrow(new CannotAcquireLockException("lock-detail"));
+
+        String html = mockMvc.perform(post("/signup/confirm").with(user(email)).with(csrf()).param("token", "any-token"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(view().name("error/error"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).as("lockFailure bypasses GlobalModelAdvice (A6)")
+                .contains("Signed in as <strong>" + email + "</strong>");
+    }
+```
+
+Expected: 6 + 12 + 3 + 6 + 1 = **28 new**, and 0 removed.
 
 ### Gotchas
 - **`@MockitoSpyBean PasswordEncoder`** gives `LoginTimingTest` its own context. `DaoAuthenticationProvider` gets the spy, because Boot hands it the `PasswordEncoder` bean. `passwordEncoder.encode(...)` in the setup is a different method, so `clearInvocations` before the POST is still needed for clarity.
@@ -535,22 +561,22 @@ Every row runs in its own PowerShell call with `$env:JAVA_HOME="C:\Program Files
 
 | Purpose | Command | Baseline |
 |---|---|---|
-| build + all gates | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp clean verify` | the slice 02 T5.1 result (N02, 338 planned). The last measured build is 294 tests on `2ae9097`. |
+| build + all gates | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp clean verify` | N02 = 343 tests, 0 failures, 0 errors on `0715481` (slice 02 done, measured with `clean` in v4) |
 | static | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp compile checkstyle:check spotbugs:check` | passes after slice 02 |
-| focused Phase 1 | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp test "-Dtest=AccountUserDetailsServiceTest,EcommerceApplicationTests"` | `EcommerceApplicationTests` 3/3 on `2ae9097` |
-| focused Phase 2 | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp test "-Dtest=LoginLogoutTest,LoginTimingTest,EcommerceApplicationTests,SignUpSecurityTest,CartControllerTest"` | `SignUpSecurityTest` 6/6 and `CartControllerTest` 21/21 on `2ae9097` |
-| focused Phase 3 | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp test "-Dtest=HeaderAccountControlTest,ConfirmControllerTest,ConfirmLockFailureTest,Template*,Rendered*"` | `Template*` and `Rendered*` pass on `2ae9097` |
+| focused Phase 1 | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp test "-Dtest=AccountUserDetailsServiceTest,EcommerceApplicationTests"` | `EcommerceApplicationTests` 3/3 on `0715481` |
+| focused Phase 2 | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp test "-Dtest=LoginLogoutTest,LoginTimingTest,EcommerceApplicationTests,SignUpSecurityTest,CartControllerTest"` | `SignUpSecurityTest` 6/6 and `CartControllerTest` 21/21 on `0715481` |
+| focused Phase 3 | `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp test "-Dtest=HeaderAccountControlTest,ConfirmControllerTest,ConfirmLockFailureTest,Template*,Rendered*"` | `ConfirmControllerTest` 10/10, `ConfirmLockFailureTest` 1/1, `Template*` + `Rendered*` 14/14 (4 classes) on `0715481` |
 | no mail or events | Git Bash, below the table | prints nothing (AC15) |
 | security grep | the six checklist commands of `.claude/skills/security-privacy-standards/SKILL.md` | the same explained hits as slice 02 |
 | coverage | after `clean verify`: `Select-String -Path target\site\jacoco\jacoco.csv -Pattern 'AccountUserDetailsService\|CartPreservingLogoutHandler\|CurrentUser\|LoginController'` | each at or above 80% of lines |
-| PR checks | `gh pr checks 13 --watch` | green after slice 02 |
+| PR checks | `gh pr checks 13 --watch` | green after slice 02 (`0715481`) |
 | Sonar (read-only) | `curl.exe -s "https://sonarcloud.io/api/qualitygates/project_status?projectKey=aplintell_ecommerce-app&pullRequest=13"` and `curl.exe -s "https://sonarcloud.io/api/hotspots/search?projectKey=aplintell_ecommerce-app&pullRequest=13&status=TO_REVIEW"` | OK after slice 02 |
 
 In the table, `\|` stands for a plain `|` in the shell command.
 
-**No mail or events** (Git Bash; `<base_commit>` is the SHA recorded in the Execution log at the start of this slice; "mail" alone would match every "email"):
+**No mail or events** (Git Bash; the base is the post-slice-02 head `0715481`, so only this slice's files are scanned; "mail" alone would match every "email"):
 ```bash
-git diff --name-only <base_commit> -- src/main | xargs grep -l -E 'jakarta\.mail|org\.springframework\.mail|org\.springframework\.kafka|ApplicationEventPublisher|email_request'
+git diff --name-only 071548112428a0b92ea4532fec33dc6900bafcde -- src/main | xargs grep -l -E 'jakarta\.mail|org\.springframework\.mail|org\.springframework\.kafka|ApplicationEventPublisher|email_request'
 ```
 Expected: no output (grep exits 1).
 
@@ -586,7 +612,7 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
 
 **Verify:**
 1. Focused Phase 2 → 0 failures and 0 errors: `LoginLogoutTest` 12/12, `LoginTimingTest` 3/3, `EcommerceApplicationTests` 3/3, `SignUpSecurityTest` 6/6, `CartControllerTest` 21/21.
-2. Build → N02 + 21, 0 failures.
+2. Build → N02 + 21 = 364, 0 failures.
 3. Static → 0 / 0.
 4. Commit `feat(account): session login and POST logout that keeps the cart [auth 03/09]`.
 
@@ -596,14 +622,14 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
 ### Phase 3: Header control
 **Agent:** `qa-tester` (T3.0), `fullstack-dev` (T3.1, T3.2)
 **Depends on:** Phase 2
-**Red:** T3.0. `guestHeaderShouldShowLogInAndNoLogOutForm`, `signedInHeaderShouldShowTheEmailAndALogOutButton`, `notFoundPageShouldShowTheSignedInHeader`, `headerAfterLogoutShouldShowLogIn` and `confirmedPageShouldLinkToLogIn` fail on `Expecting actual ... to contain`. `headerAndLoginPageShouldNeverLinkToSignUp` already passes; this is recorded as a guard, not as RED.
+**Red:** T3.0. `guestHeaderShouldShowLogInAndNoLogOutForm`, `signedInHeaderShouldShowTheEmailAndALogOutButton`, `notFoundPageShouldShowTheSignedInHeader`, `headerAfterLogoutShouldShowLogIn`, `confirmedPageShouldLinkToLogIn` and `ConfirmLockFailureTest.lockFailurePageShouldShowTheSignedInHeader` fail on `Expecting actual ... to contain`. `headerAndLoginPageShouldNeverLinkToSignUp` already passes; this is recorded as a guard, not as RED.
 
 **Verify:**
-1. Focused Phase 3 → 0 failures and 0 errors: `HeaderAccountControlTest` 6/6, and `ConfirmControllerTest`, `ConfirmLockFailureTest`, `Template*` and `Rendered*` all pass.
+1. Focused Phase 3 → 0 failures and 0 errors: `HeaderAccountControlTest` 6/6, `ConfirmLockFailureTest` 2/2, and `ConfirmControllerTest`, `Template*` and `Rendered*` all pass.
 2. Static → 0 / 0.
 3. Commit `feat(account): log in and log out control in the header [auth 03/09]`.
 
-- [ ] **T3.0** TEST CREATE `src/test/java/com/example/ecommerce/account/HeaderAccountControlTest.java` per "Test classes" 4. Run focused Phase 3 and record the RED. Covers: AC11, AC12, AC13, AC14
+- [ ] **T3.0** TEST CREATE `src/test/java/com/example/ecommerce/account/HeaderAccountControlTest.java` per "Test classes" 4. MODIFY `src/test/java/com/example/ecommerce/account/ConfirmLockFailureTest.java` per "Test classes" 5 (an explicit addition of one test; the existing test is unchanged). Run focused Phase 3 and record the RED. Pattern: `ConfirmLockFailureTest.java:50-71`. Covers: AC11, AC12, AC13, AC14
 - [ ] **T3.1** CREATE `CurrentUser.java`. MODIFY `GlobalModelAdvice.java`, `GlobalExceptionHandler.java` and `ConfirmController.java` (content-anchored, method `lockFailure`), all per Contracts. Pattern: `GlobalModelAdvice.java:26-34`. Covers: AC11, AC12
 - [ ] **T3.2** MODIFY `fragments/layout.html`, `static/css/app.css` and `account/confirmed.html` per Contracts. Pattern: `layout.html:20`, `app.css:20`. Covers: AC11, AC12, AC13, AC14
 
@@ -613,7 +639,7 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
 **Red:** none (evidence only).
 
 **Verify:**
-1. Build → N02 + 27 tests (365 planned; floor N02 + 21), 0 failures and 0 errors, 0 Checkstyle violations, `BugInstance size is 0`, `jacoco.xml` present.
+1. Build → N02 + 28 = 371 tests (floor N02 + 21 = 364), 0 failures and 0 errors, 0 Checkstyle violations, `BugInstance size is 0`, `jacoco.xml` present.
 2. The no-mail grep prints nothing.
 3. Security grep → no unexplained hit.
 4. Coverage → each new class at or above 80% of lines.
@@ -640,11 +666,11 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
 | AC9 | MockMvc | `LoginLogoutTest` | Logout: new session, cart kept, orders dropped, unauthenticated afterwards | cli-output | Focused Phase 2 |
 | AC10 | MockMvc | `LoginLogoutTest` | Logout is POST with CSRF only | cli-output | Focused Phase 2; Run the app step 4 |
 | AC11 | MockMvc | `HeaderAccountControlTest` | Guest header, also right after logout | cli-output | Focused Phase 3; Run the app step 1 |
-| AC12 | MockMvc | `HeaderAccountControlTest` | Signed-in header, also on the 404 page | cli-output | Focused Phase 3 |
+| AC12 | MockMvc | `HeaderAccountControlTest`, `ConfirmLockFailureTest` | Signed-in header, also on the 404 page and on the 503 lock-failure page | cli-output | Focused Phase 3 |
 | AC13 | MockMvc | `HeaderAccountControlTest` | No sign-up link yet (A9; slice 08 adds it) | cli-output | Focused Phase 3; Run the app step 1 |
 | AC14 | MockMvc | `HeaderAccountControlTest` | The confirmed page links to login | cli-output | Focused Phase 3 |
 | AC15 | grep | - | Login and logout send no email | cli-output | The no-mail grep prints nothing |
-| AC16 | full suite + static | all | No regression | cli-output | Build → N02 + 27, 0 failures; 0 Checkstyle; 0 SpotBugs |
+| AC16 | full suite + static | all | No regression | cli-output | Build → N02 + 28 = 371, 0 failures; 0 Checkstyle; 0 SpotBugs |
 | AC17 | CI + Sonar | PR #13 | Green CI, quality gate OK | cli-output / http | `gh pr checks 13`; Sonar calls |
 
 ## Edge cases and errors
@@ -679,6 +705,12 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
   - Follow-up of slice 02 R2-1: the lock-failure handler is now local to `ConfirmController`, so T3.1 also adds `currentUserEmail` to `ConfirmController.lockFailure` (A6).
   - OD8 closed by the user (option B): D3, D4, the Goal and AC13 say the `Sign up` link arrives at the end of PR #13, in slice 08 after the purge (07). The Out of scope numbers follow roadmap v10.
 - v3 2026-12-03: check after slice 02's SpotBugs `PLAN_DEFECT`. New A10 records, class by class, why no `EI_EXPOSE_REP2` exclusion is needed here. No Contract, task or count changes. Status stays `draft`.
+- v4 2026-12-03: pre-build revision on the post-slice-02 head `071548112428a0b92ea4532fec33dc6900bafcde`. Status stays `approved` (mechanical updates plus the review-round-2 nits already agreed).
+  - Anchor check run: every `path:line` holds unchanged; `confirmed.html` `Continue shopping` is line 12; `ConfirmController.lockFailure` is lines 77-85 with the `status` line at 83. No anchor is missing. Context "Anchor check", the `confirmed.html` and `ConfirmController` Contracts and the frontmatter comment record this.
+  - N02 = 343 (slice 02's fix round added 5 tests to the 338 planned; confirmed by `clean verify` on `0715481`: `Tests run: 343, Failures: 0, Errors: 0, Skipped: 0`). Commands baselines now cite `0715481`.
+  - Nit N1: `ConfirmLockFailureTest.lockFailurePageShouldShowTheSignedInHeader` (Test classes 5, T3.0, Phase 3 RED and Verify `ConfirmLockFailureTest` 2/2, AC12 and its Test plan row). New tests 27 → 28 (6 + 12 + 3 + 6 + 1); totals: Phase 2 build N02 + 21 = 364, final N02 + 28 = 371 with floor N02 + 21 = 364 (AC16, Phase 2 and 4 Verify, Test plan AC16).
+  - Nit N2: the no-mail grep diffs against `0715481` instead of a placeholder base, so only this slice's files are scanned.
+  - Slice 02's later changes (`ConfirmationStore.Attempt` package-private, `TokenCodec.newDigest(String)`, `ConfirmationStore.now()` truncated to micros) are not referenced by this slice; the new test mocks `ConfirmAccountService` and needs no token.
 
 ## Execution log
 (Written during the build only.)
