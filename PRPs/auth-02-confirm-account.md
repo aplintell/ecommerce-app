@@ -2,7 +2,7 @@
 name: auth-02-confirm-account
 title: Confirming an emailed link creates the account - per-attempt hashed tokens, GET page plus POST button, no enumeration
 type: feature
-status: in-progress
+status: done
 target: fullstack
 base_branch: main
 base_commit: 2ae90978b5112ef9a1b8e083110bac0b57f3bca8
@@ -967,7 +967,7 @@ End-to-end runtime evidence is **not possible in this slice**: no production cod
 3. Coverage → each new account class at or above 80% of lines.
 4. Migrations-untouched and global-handler-untouched checks → exit 0.
 
-- [ ] **T5.1** RUN and record in the Execution log:
+- [x] **T5.1** RUN and record in the Execution log:
   1. Phase 5 Verify 1-4.
   2. `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd spring-boot:run`: the app starts (Flyway applies V4 and V5), and http://localhost:8080/signup/confirm?token=abc shows `This link is invalid or has expired.`. Stop with Ctrl+C.
   3. Push to `feature/auth-01-account-signup`. Then `gh pr checks 13 --watch` → all five checks pass, and the two Sonar calls → `"status":"OK"` and 0 `TO_REVIEW` hotspots. Otherwise fix in code, or hand hotspots to the user.
@@ -1056,3 +1056,4 @@ End-to-end runtime evidence is **not possible in this slice**: no production cod
 - 2026-12-03 Phase 5 code review (prp-reviewer, Mode 2): PASS, no blockers or majors. R1 minor: the claim's invalidated/expired predicates were untested. R2 minor: ConfirmationStore differs from its Contract without changing behaviour: now() truncates to microseconds (so DATETIME(6) cannot round a time past now), ATTEMPT_OF_TOKEN is inlined, columns are read by index, and the min-expiry ternary is reversed. The 1048 entry's "exactly per Contracts" is wrong on these points; this entry records the shipped form, and later slices copy the code, not the Contract text. R3 nit: confirmShouldCleanUpAfterTheClaim ignored the return value. R4 nit, for slice 05: issueFor and cleanUpAttemptsOf take locks in opposite orders, so on MySQL a concurrent issue and cleanup of the same address can deadlock; slice 05's issuing consumer must retry or lock the pending_registration row first.
 - 2026-12-03 Fix round (orchestrator, test first). Tests added: ConfirmationRecordsTest (3: the toString of PendingConfirmation, ConfirmationResult and ConfirmationStore.Attempt omits the email and hash), TokenCodecTest.newDigestShouldRejectAnUnknownAlgorithm, ConfirmationStoreTest.claimShouldRejectInvalidatedAndExpiredTokens, and the return-value assertion in confirmShouldCleanUpAfterTheClaim. RED: test-compile fails ('Attempt has private access', 'cannot find symbol newDigest'). Mutation check: with the claim's 'invalidated_at IS NULL AND expires_at > ?' removed, only claimShouldRejectInvalidatedAndExpiredTokens fails ([invalidated]); restored. GREEN, two Contract deviations: TokenCodec.sha256Hex delegates to a package-private newDigest(String algorithm) whose catch is now reachable and tested, and ConfirmationStore.Attempt is package-private (was private) so its toString can be tested. Full clean verify: 343 tests (338 + 5), 0 failures, 0 errors; 0 Checkstyle violations; BugInstance size is 0. Line coverage: every account class is 100% (TokenCodec 10/10, PendingConfirmation 2/2, ConfirmationResult 2/2, Attempt 2/2, ConfirmationStore 40/40). Slice 03's N02 baseline is now 343, not 338.
 - 2026-12-03 Fix-round commit bed666d pushed to PR #13. CI: Checkstyle, SpotBugs and Tests and coverage pass. The Sonar gate is ERROR on new_reliability_rating 3 from one issue, java:S8700 at ConfirmationStoreTest.java:58 (Duration.between on two LocalDateTime values). Other conditions: coverage 99.6, duplication 0.0, security rating 1, hotspots reviewed 100 with 0 TO_REVIEW. Fixed in code by converting both values to UTC Instants before Duration.between; ConfirmationStoreTest 10/10.
+- 2026-12-03 Commit 06b41dc pushed. gh pr checks 13: Build and test (JDK 21), Checkstyle, SpotBugs, Tests and coverage, SonarQube Cloud analysis and SonarCloud Code Analysis all pass (run 47061686929). Sonar PR 13: gate OK (reliability 1, security 1, maintainability 1, new coverage 99.6, duplication 0.0, hotspots reviewed 100), 0 open issues, 0 TO_REVIEW hotspots. AC16 MET (ConfirmationRecordsTest), AC18 MET. T5.1 done; status in-progress -> done.
