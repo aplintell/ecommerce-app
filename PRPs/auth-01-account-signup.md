@@ -1058,7 +1058,7 @@ There are no compile errors and no context failures, because the property exists
 5. Migrations-untouched check -> exit 0.
 6. Commit `test(account): sign-up security and edge cases [auth 01/09]`: the 2 tests. Then commit the PRP Execution log.
 
-- [ ] **T5.1** TEST: CREATE per Contracts "Test classes" 8 and 9:
+- [x] **T5.1** TEST: CREATE per Contracts "Test classes" 8 and 9:
   - `src/test/java/com/example/ecommerce/account/PendingRegistrationRepositoryTest.java`;
   - `SignUpSecurityTest.java`.
 
@@ -1170,3 +1170,5 @@ There are no compile errors and no context failures, because the property exists
 - 2026-12-03 Phase 3 RED: SignUpServiceTest 12/12 and SignUpIntegrationTest 4/4 fail on assertions ('Wanted but not invoked', 'Expecting code to raise a throwable', 'Expected size: 1 but was: 0'). GREEN: 16/16, full verify 269 tests, 0 Checkstyle, 0 SpotBugs. Note: the Contracts text for two test literals is mojibake (josÃ©, â‚¬); the tests use é and € escapes instead.
 - 2026-12-03 Phase 3 commit cf29068.
 - 2026-12-03 Phase 4 RED: AccountControllerTest 13/13 fail with 'Status expected:<200|302> but was:<404>'. GREEN: first run 12/13 - the qa-tester test used a 243-char local part for EMAIL_255 instead of the Contracts value (64-char local part), so @Email also fired and the two messages came in unstable order. Test fixed (not a plan defect, production code unchanged): 13/13 on three separate runs, focused 27/27, full verify 0 Checkstyle, 0 SpotBugs.
+- 2026-12-03 Phase 4 commit 098e430.
+- 2026-12-03 Phase 5 (T5.1): PendingRegistrationRepositoryTest 3 + SignUpSecurityTest 6 = 9/9 pass on two separate runs. Full verify: Tests run: 291, Failures: 0, Errors: 0; 0 Checkstyle violations; BugInstance size is 0; jacoco.xml present; line coverage 100% on all 6 account classes; account log check prints nothing; V1/V2 diff exit 0; security grep checklist: 3 hits, all pre-existing and explained (CheckoutForm javadoc, escaped LIKE term in ProductSpecifications, DB_PASSWORD env var in application-prod.properties).
