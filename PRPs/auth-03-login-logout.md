@@ -2,7 +2,7 @@
 name: auth-03-login-logout
 title: Log in and log out on the HTTP session - generic failures, fixation protection, cart kept on logout, header control
 type: feature
-status: approved
+status: in-progress
 target: fullstack
 base_branch: main
 base_commit: 2ae90978b5112ef9a1b8e083110bac0b57f3bca8   # research base; slice 02 is planned on top (roadmap A19). Every anchor re-verified on the post-02 head 071548112428a0b92ea4532fec33dc6900bafcde (v4), see Context "Anchor check"
@@ -600,8 +600,8 @@ The full browser path (sign up, email, confirm, log in, log out) is **slice 06's
 2. Static → 0 Checkstyle violations, `BugInstance size is 0`.
 3. Commit `feat(account): load login users from confirmed accounts [auth 03/09]`.
 
-- [ ] **T1.0** TEST CREATE `src/test/java/com/example/ecommerce/account/AccountUserDetailsServiceTest.java` per "Test classes" 1, plus the skeleton `AccountUserDetailsService.java` (D5). MODIFY `EcommerceApplicationTests.java` per Contracts (an explicit change to an existing test). Run focused Phase 1 and record the RED. Pattern: `SignUpServiceTest.java`. Covers: AC1, AC2
-- [ ] **T1.1** MODIFY `AccountUserDetailsService.java` to Contracts exactly. MODIFY `SecurityConfig.java`: delete the `InMemoryUserDetailsManager` bean method with its javadoc (lines 29-35) and its import (line 9). Nothing else changes; T2.1 replaces the whole file. Covers: AC1, AC2
+- [x] **T1.0** TEST CREATE `src/test/java/com/example/ecommerce/account/AccountUserDetailsServiceTest.java` per "Test classes" 1, plus the skeleton `AccountUserDetailsService.java` (D5). MODIFY `EcommerceApplicationTests.java` per Contracts (an explicit change to an existing test). Run focused Phase 1 and record the RED. Pattern: `SignUpServiceTest.java`. Covers: AC1, AC2
+- [x] **T1.1** MODIFY `AccountUserDetailsService.java` to Contracts exactly. MODIFY `SecurityConfig.java`: delete the `InMemoryUserDetailsManager` bean method with its javadoc (lines 29-35) and its import (line 9). Nothing else changes; T2.1 replaces the whole file. Covers: AC1, AC2
 
 After T1.1 there is exactly one `UserDetailsService` (the account store), and form login is still disabled, so nothing changes for shoppers yet. Every commit in this slice leaves the full build green.
 
@@ -714,3 +714,6 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
 
 ## Execution log
 (Written during the build only.)
+- 2026-12-03 build started on feature/auth-01-account-signup at 4efdaa7 (PR #13), after slice 02 done and the v4 anchor re-check on 0715481; baseline clean verify 343 tests, 0 Checkstyle violations, BugInstance size is 0 (measured by prp-writer on 0715481). status approved -> in-progress.
+- 2026-12-03 Phase 1 RED (T1.0, qa-tester; re-run by the orchestrator): focused Phase 1 'Tests run: 9, Failures: 7, Errors: 0'. The 6 AccountUserDetailsServiceTest executions fail with 'Expecting actual not to be null' (:49, :62) or 'Expecting code to raise a throwable.' (:71, :80 x3), and EcommerceApplicationTests.shouldUseOnlyTheAccountUserStoreAndNoDefaultPassword fails with 'Expected size: 1 but was: 2' (:65). The other 2 context tests pass; all failures are assertion failures, as predicted. The skeleton omits the UNKNOWN constant and its unused imports.
+- 2026-12-03 Phase 1 GREEN (T1.1, orchestrator): AccountUserDetailsService exactly per Contracts; the SecurityConfig InMemoryUserDetailsManager bean, its javadoc and its import are removed, nothing else changed. Full clean verify: 349 tests (343 + 6), 0 failures, 0 errors; 0 Checkstyle violations; BugInstance size is 0; BUILD SUCCESS.
