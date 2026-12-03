@@ -1041,9 +1041,9 @@ There are no compile errors and no context failures, because the property exists
 2. `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12"; .\mvnw.cmd -B -ntp compile checkstyle:check spotbugs:check` -> `You have 0 Checkstyle violations.`, `BugInstance size is 0`.
 3. Commit `feat(account): sign-up page with check-email page [auth 01/09]`: the form, the controller, the 2 templates, `app.css` and the test.
 
-- [ ] **T4.0** TEST `src/test/java/com/example/ecommerce/account/AccountControllerTest.java`: CREATE per Contracts "Test classes" 7. Run focused Phase 4 and record the RED summary. Patterns: `CartControllerTest.java:27-58`, `RenderedPageGuardsTest.java:51,186-198`. Covers: AC6, AC7, AC8, AC9, AC10
-- [ ] **T4.1** CREATE `src/main/java/com/example/ecommerce/account/SignUpForm.java` and `src/main/java/com/example/ecommerce/account/AccountController.java`, exactly per Contracts. Patterns: `CheckoutForm.java:11-24,67-71,169-177`, `CheckoutController.java:40-70,90-94`. Covers: AC7, AC8, AC9, AC11
-- [ ] **T4.2** CREATE `src/main/resources/templates/account/signup.html` and `src/main/resources/templates/account/check-email.html` (exact Contracts text). MODIFY `src/main/resources/static/css/app.css` (the 4 `.account-form` rules after line 73). Patterns: `checkout/form.html:1-9,37-51,82`, `orders/confirmation.html:52-56`. Covers: AC6, AC9, AC10, AC12
+- [x] **T4.0** TEST `src/test/java/com/example/ecommerce/account/AccountControllerTest.java`: CREATE per Contracts "Test classes" 7. Run focused Phase 4 and record the RED summary. Patterns: `CartControllerTest.java:27-58`, `RenderedPageGuardsTest.java:51,186-198`. Covers: AC6, AC7, AC8, AC9, AC10
+- [x] **T4.1** CREATE `src/main/java/com/example/ecommerce/account/SignUpForm.java` and `src/main/java/com/example/ecommerce/account/AccountController.java`, exactly per Contracts. Patterns: `CheckoutForm.java:11-24,67-71,169-177`, `CheckoutController.java:40-70,90-94`. Covers: AC7, AC8, AC9, AC11
+- [x] **T4.2** CREATE `src/main/resources/templates/account/signup.html` and `src/main/resources/templates/account/check-email.html` (exact Contracts text). MODIFY `src/main/resources/static/css/app.css` (the 4 `.account-form` rules after line 73). Patterns: `checkout/form.html:1-9,37-51,82`, `orders/confirmation.html:52-56`. Covers: AC6, AC9, AC10, AC12
 
 ### Phase 5: Security, edge cases and evidence
 **Agent:** `qa-tester`
@@ -1168,3 +1168,5 @@ There are no compile errors and no context failures, because the property exists
 - 2026-12-03 Phase 2 RED: PendingRegistrationSchemaTest 4/4 fail with 'expected: 1 but was: 0'. GREEN: 7/7 with EcommerceApplicationTests, full verify 253 tests, V1/V2 diff exit 0, 0 Checkstyle, 0 SpotBugs.
 - 2026-12-03 Phase 2 commit d83bdf0.
 - 2026-12-03 Phase 3 RED: SignUpServiceTest 12/12 and SignUpIntegrationTest 4/4 fail on assertions ('Wanted but not invoked', 'Expecting code to raise a throwable', 'Expected size: 1 but was: 0'). GREEN: 16/16, full verify 269 tests, 0 Checkstyle, 0 SpotBugs. Note: the Contracts text for two test literals is mojibake (josÃ©, â‚¬); the tests use é and € escapes instead.
+- 2026-12-03 Phase 3 commit cf29068.
+- 2026-12-03 Phase 4 RED: AccountControllerTest 13/13 fail with 'Status expected:<200|302> but was:<404>'. GREEN: first run 12/13 - the qa-tester test used a 243-char local part for EMAIL_255 instead of the Contracts value (64-char local part), so @Email also fired and the two messages came in unstable order. Test fixed (not a plan defect, production code unchanged): 13/13 on three separate runs, focused 27/27, full verify 0 Checkstyle, 0 SpotBugs.

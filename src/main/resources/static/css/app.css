@@ -72,6 +72,11 @@ form.inline { display: inline-flex; gap: .4rem; }
 .checkout-form .row { display: flex; flex-wrap: wrap; gap: 1rem; }
 .checkout-form .row input { max-width: 9rem; }
 
+.account-form { max-width: 28rem; background: #fff; border: 1px solid #e3e7ec; border-radius: 8px; padding: 1rem 1.25rem; }
+.account-form label { display: block; font-weight: 600; margin-top: .5rem; }
+.account-form input { width: 100%; }
+.account-form button { margin-top: 1rem; }
+
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (max-width: 700px) {
