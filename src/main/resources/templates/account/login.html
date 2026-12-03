@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Log in')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main class="container">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <p class="flash flash-error" role="alert" th:if="${param.error != null}">Invalid email or password.</p>
+    <p class="flash flash-success" role="status" th:if="${param.logout != null}">You have been logged out.</p>
+
+    <h1>Log in</h1>
+
+    <form class="account-form" th:action="@{/login}" method="post">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" autocomplete="email" required>
+
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+
+        <button type="submit" class="button primary">Log in</button>
+    </form>
+
+    <p class="muted">New accounts can log in after the email address is confirmed. Use the link in the confirmation email.</p>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>
