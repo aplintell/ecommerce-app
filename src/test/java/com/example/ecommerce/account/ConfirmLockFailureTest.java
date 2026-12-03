@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -68,5 +69,19 @@ class ConfirmLockFailureTest {
                 .doesNotContain(raw)
                 .doesNotContain(email)
                 .doesNotContain(lockDetail);
+    }
+
+    @Test
+    void lockFailurePageShouldShowTheSignedInHeader() throws Exception {
+        String email = "lock-hdr-" + UUID.randomUUID() + "@example.com";
+        when(confirmAccountService.confirm(any())).thenThrow(new CannotAcquireLockException("lock-detail"));
+
+        String html = mockMvc.perform(post("/signup/confirm").with(user(email)).with(csrf()).param("token", "any-token"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(view().name("error/error"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).as("lockFailure bypasses GlobalModelAdvice (A6)")
+                .contains("Signed in as <strong>" + email + "</strong>");
     }
 }

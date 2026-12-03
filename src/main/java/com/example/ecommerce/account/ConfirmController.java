@@ -81,6 +81,7 @@ public class ConfirmController {
         ModelAndView mav = new ModelAndView("error/error");
         mav.setStatus(HttpStatus.SERVICE_UNAVAILABLE);
         mav.addObject("status", HttpStatus.SERVICE_UNAVAILABLE.value());
+        mav.addObject("currentUserEmail", CurrentUser.email());
         return mav;
     }
 }

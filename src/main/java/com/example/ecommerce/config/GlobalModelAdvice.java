@@ -2,6 +2,7 @@ package com.example.ecommerce.config;
 
 import java.util.List;
 
+import com.example.ecommerce.account.CurrentUser;
 import com.example.ecommerce.cart.Cart;
 import com.example.ecommerce.catalog.Category;
 import com.example.ecommerce.catalog.CategoryRepository;
@@ -31,5 +32,11 @@ public class GlobalModelAdvice {
     @ModelAttribute("categories")
     public List<Category> categories() {
         return categoryRepository.findAllByOrderByNameAsc();
+    }
+
+    /** The signed-in shopper's email for the header, or {@code null} for a guest. */
+    @ModelAttribute("currentUserEmail")
+    public String currentUserEmail() {
+        return CurrentUser.email();
     }
 }

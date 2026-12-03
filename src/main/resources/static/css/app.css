@@ -79,6 +79,10 @@ form.inline { display: inline-flex; gap: .4rem; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+.account-nav { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.account-email { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-logout { padding: .3rem .7rem; }
+
 @media (max-width: 700px) {
     .product-detail { grid-template-columns: 1fr; }
     .cart-table thead { display: none; }
