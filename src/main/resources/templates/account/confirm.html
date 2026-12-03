@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Confirm your email address')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main class="container">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <h1>Confirm your email address</h1>
+    <p>Email address: <strong th:text="${email}">email</strong></p>
+    <p th:text="'Sign-up requested at ' + ${requestedAt}">Sign-up requested at time</p>
+    <p class="muted">If you did not sign up at that time, close this page.</p>
+
+    <form class="account-form" th:action="@{/signup/confirm}" method="post">
+        <input type="hidden" name="token" th:value="${token}">
+        <button type="submit" class="button primary">Confirm my email</button>
+    </form>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>
