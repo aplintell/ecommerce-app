@@ -55,7 +55,8 @@ class ConfirmationStoreTest {
                 + "WHERE pending_registration_id = ?", LocalDateTime.class, attemptId);
         LocalDateTime expiresAt = jdbc.queryForObject("SELECT expires_at FROM confirmation_token "
                 + "WHERE pending_registration_id = ?", LocalDateTime.class, attemptId);
-        assertThat(Duration.between(createdAt, expiresAt)).isEqualTo(Duration.ofHours(24));
+        assertThat(Duration.between(createdAt.toInstant(ZoneOffset.UTC), expiresAt.toInstant(ZoneOffset.UTC)))
+                .isEqualTo(Duration.ofHours(24));
     }
 
     @Test
