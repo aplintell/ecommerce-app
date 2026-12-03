@@ -27,6 +27,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.WebDataBinder;
 
 /** Security and edge checks of the sign-up flow: CSRF, no credentials kept, binder rules, toString (AC11, AC12). */
@@ -116,19 +117,9 @@ class SignUpSecurityTest {
 
         for (String field : new String[] {"email", "password"}) {
             assertThat(html).contains("for=\"" + field + "\"");
-            assertThat(count(html, " id=\"" + field + "\"")).as("elements with id " + field).isEqualTo(1);
+            assertThat(StringUtils.countOccurrencesOf(html," id=\"" + field + "\"")).as("elements with id " + field).isEqualTo(1);
             assertThat(HtmlTags.inputTag(html, field)).contains("id=\"" + field + "\"");
         }
-    }
-
-    private static int count(String text, String part) {
-        int count = 0;
-        int from = text.indexOf(part);
-        while (from >= 0) {
-            count++;
-            from = text.indexOf(part, from + part.length());
-        }
-        return count;
     }
 
     /** Names, string values and serialised bytes of every session attribute. */

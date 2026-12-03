@@ -5,7 +5,10 @@ import jakarta.validation.Valid;
 import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 @Controller
 public class AccountController {
 
+    private static final String SIGN_UP_FORM = "signUpForm";
     static final String SIGN_UP_VIEW = "account/signup";
     static final String CHECK_EMAIL_VIEW = "account/check-email";
 
@@ -38,10 +42,11 @@ public class AccountController {
     }
 
     @PostMapping("/signup")
-    public String signUp(@Valid @ModelAttribute("signUpForm") SignUpForm form, BindingResult result) {
+    public String signUp(@Valid @ModelAttribute("signUpForm") SignUpForm form, BindingResult result, Model model) {
         checkAccountRules(form, result);
         if (result.hasErrors()) {
             form.clearPassword();
+            model.addAttribute(BindingResult.MODEL_KEY_PREFIX + SIGN_UP_FORM, withoutRejectedPassword(form, result));
             return SIGN_UP_VIEW;
         }
         // Every valid request gets the same response; nothing about the address is looked up (no enumeration).
@@ -52,6 +57,24 @@ public class AccountController {
     @GetMapping("/signup/check-email")
     public String checkEmail() {
         return CHECK_EMAIL_VIEW;
+    }
+
+    /**
+     * Copy of the errors in which the password FieldErrors no longer carry the rejected (raw) password. Same codes,
+     * arguments and messages, so the page shows the same text.
+     */
+    private static BindingResult withoutRejectedPassword(SignUpForm form, BindingResult result) {
+        BeanPropertyBindingResult copy = new BeanPropertyBindingResult(form, SIGN_UP_FORM);
+        for (ObjectError error : result.getAllErrors()) {
+            if (error instanceof FieldError fieldError && "password".equals(fieldError.getField())) {
+                copy.addError(new FieldError(fieldError.getObjectName(), fieldError.getField(), null,
+                        fieldError.isBindingFailure(), fieldError.getCodes(), fieldError.getArguments(),
+                        fieldError.getDefaultMessage()));
+            } else {
+                copy.addError(error);
+            }
+        }
+        return copy;
     }
 
     /** Rules Bean Validation cannot express: ASCII-only email (roadmap A2) and the 72-byte password limit. */

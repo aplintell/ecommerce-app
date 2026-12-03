@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -29,6 +31,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.util.StringUtils;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 
 /** MockMvc tests of the sign-up page, the PRG flow, validation and the check-email page (AC6 to AC10). */
 @SpringBootTest
@@ -186,6 +192,29 @@ class AccountControllerTest {
         assertThat(rows).isZero();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Zq9#x12", "€€€€€€€€€€€€€€€€€€€€€€€€€", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
+    void invalidPasswordShouldLeaveNoRawPasswordInTheModel(String secret) throws Exception {
+        String email = "model-" + UUID.randomUUID() + "@example.com";
+
+        Map<String, Object> model = mockMvc.perform(signUp(email, secret))
+                .andExpect(status().isOk())
+                .andExpect(view().name("account/signup"))
+                .andReturn().getModelAndView().getModel();
+
+        BindingResult result = (BindingResult) model.get(BindingResult.MODEL_KEY_PREFIX + "signUpForm");
+        assertThat(result.getFieldErrors("password")).as("password errors are kept").isNotEmpty();
+        for (ObjectError error : result.getAllErrors()) {
+            if (error instanceof FieldError fieldError) {
+                assertThat(fieldError.getRejectedValue()).as("rejected value of " + fieldError.getField())
+                        .isNotEqualTo(secret);
+            }
+        }
+        assertThat(result.getFieldValue("email")).isEqualTo(email);
+        assertThat(result.getFieldValue("password")).isNull();
+        assertThat(model.values()).as("model attributes").doesNotContain(secret);
+    }
+
     @Test
     void checkEmailPageShouldShowOnlyTheGenericMessage() throws Exception {
         String html = body(mockMvc.perform(get(CHECK_EMAIL_URL))
@@ -204,23 +233,13 @@ class AccountControllerTest {
         assertThat(mainEnd).as("main end").isGreaterThan(mainStart);
         String main = html.substring(mainStart, mainEnd);
         assertThat(main).contains(GENERIC_MESSAGE);
-        assertThat(countOccurrences(main, "<p")).as("paragraphs inside main").isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(main, "<p")).as("paragraphs inside main").isEqualTo(1);
         assertThat(html).doesNotContain("class=\"muted\"").contains("href=\"/products\"");
     }
 
     private static MockHttpServletRequestBuilder signUp(String email, String secret) {
         MockHttpServletRequestBuilder request = post("/signup").with(csrf()).param("email", email);
         return secret == null ? request : request.param("password", secret);
-    }
-
-    private static int countOccurrences(String text, String needle) {
-        int count = 0;
-        int from = text.indexOf(needle);
-        while (from >= 0) {
-            count++;
-            from = text.indexOf(needle, from + needle.length());
-        }
-        return count;
     }
 
     private static String body(MvcResult result) throws Exception {
