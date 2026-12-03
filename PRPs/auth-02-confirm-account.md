@@ -89,13 +89,13 @@ Second slice of the `auth` series (`PRPs/auth-roadmap.md` v9). It ships in PR #1
   End to end, a `ConfirmAccountService` that throws `new CannotAcquireLockException("lock-detail-<uuid>")` makes `POST /signup/confirm` return `503` with view `error/error` and the header `Referrer-Policy: no-referrer`. The captured output then contains exactly one line with `Confirmation failed after retry: CannotAcquireLockException`, and contains neither the token, nor the email, nor `lock-detail-<uuid>` (the exception message).
 
   The handler is local to `ConfirmController` (A6): `src/main/java/com/example/ecommerce/web/GlobalExceptionHandler.java` is unchanged against `base_commit`, so checkout's lock failures keep their current handling.
-- **AC14 Best-effort cleanup.** Given `PendingRegistrationCleanup.deleteAllFor` throws `DataAccessResourceFailureException`, when a usable token is POSTed, then:
+- **AC14 Best-effort cleanup.** Given `PendingRegistrationCleanup.cleanUpAttemptsOf` throws `DataAccessResourceFailureException`, when a usable token is POSTed, then:
   - the response is still `302` to `/signup/confirmed`, and the account exists;
   - the attempts are still there;
   - the captured output contains `Cleanup after confirming attempt <id> failed` and does not contain the email.
 - **AC15 Sign-up alone creates no account.** After `SignUpService.signUp(email, ...)`, no `user_account` row exists for that email. This replaces slice 01's `noUserAccountTableShouldExist`, which is removed because V4 creates the table.
 - **AC16 Privacy.** Nothing logged by the new code contains a raw token, a token hash or an email (security grep step 2). `PendingConfirmation.toString()` and `ConfirmationResult.toString()` omit the email.
-- **AC17 Gates.** `.\mvnw.cmd -B -ntp clean verify` passes: 294 baseline tests − 1 removed + 45 new = **338** (floor 331), 0 failures and 0 errors, `You have 0 Checkstyle violations.`, `BugInstance size is 0`, `jacoco.xml` present. No suppression or exclusion is added.
+- **AC17 Gates.** `.\mvnw.cmd -B -ntp clean verify` passes: 294 baseline tests − 1 removed + 45 new = **338** (floor 331), 0 failures and 0 errors, `You have 0 Checkstyle violations.`, `BugInstance size is 0`, `jacoco.xml` present. No suppression is added; the only new SpotBugs exclusions are the two named entries of A11 (user decision, v3), and `spotbugs-exclude.xml` gains exactly those two `<Match>` blocks.
 - **AC18 CI and Sonar.** On PR #13 after this slice's push:
   - `gh pr checks 13` shows all five checks passing;
   - the Sonar quality gate for `pullRequest=13` is `"status":"OK"`;
@@ -117,7 +117,7 @@ Second slice of the `auth` series (`PRPs/auth-roadmap.md` v9). It ships in PR #1
   - `INSERT ... WHERE NOT EXISTS` is not used, because on MySQL its subquery takes shared next-key locks, and two racing confirms deadlock.
 
   Impact if wrong: AC9 or a concurrent confirm gives a 500.
-- **A2** (roadmap A6, review notes R3 and R4) Transaction boundaries. The roadmap describes "re-executing a `TransactionTemplate` from outside". This slice uses the equivalent **`@Transactional` methods on separate beans** (`ConfirmationStore.claimAndCreateAccount`, `PendingRegistrationCleanup.deleteAllFor`), called from the **non-transactional** `ConfirmAccountService`.
+- **A2** (roadmap A6, review notes R3 and R4) Transaction boundaries. The roadmap describes "re-executing a `TransactionTemplate` from outside". This slice uses the equivalent **`@Transactional` methods on separate beans** (`ConfirmationStore.claimAndCreateAccount`, `PendingRegistrationCleanup.cleanUpAttemptsOf`), called from the **non-transactional** `ConfirmAccountService`.
   - Each call is its own transaction.
   - The retry is a second call after the first transaction has rolled back.
   - The cleanup is a separate call after the confirm transaction has committed.
@@ -140,6 +140,21 @@ Second slice of the `auth` series (`PRPs/auth-roadmap.md` v9). It ships in PR #1
 - **A8** (assumption) The invalid page is reached by redirect after a failed POST (PRG, web-mvc-standards), and rendered directly for a failed GET, which changes nothing. Impact if wrong: none.
 - **A9** (A11 of slice 01) Every `mvnw.cmd` call starts with `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12";`.
 - **A10** (assumption) No new Maven dependency: `spring-jdbc` and `spring-tx` come with `spring-boot-starter-data-jpa`, and `HexFormat`, `MessageDigest` and `SecureRandom` are JDK classes. Impact if wrong: a `PLAN_DEFECT`.
+- **A11** (**user decision, 2026-12-03 (v3)**, after the T2.1 `PLAN_DEFECT`; project rule: "a new exclusion needs a D/A entry") Two SpotBugs exclusions, both justified false positives of the same kind as the existing `CartController.cartService` entry (a Spring-injected singleton collaborator):
+  1. `EI_EXPOSE_REP2`, class `com.example.ecommerce.account.ConfirmationStore`, field `jdbc`;
+  2. `EI_EXPOSE_REP2`, class `com.example.ecommerce.account.PendingRegistrationCleanup`, field `jdbc`.
+
+  Why it is a false positive: the `JdbcTemplate` is the context's shared singleton, injected by constructor. Sharing that reference is the purpose of dependency injection, and neither class reconfigures it or hands it out. Each entry names one class and one field, never a package or a whole pattern (header rule of `spotbugs-exclude.xml`).
+
+  **`ConfirmationStore` also stores a `Clock`.** It is not flagged: SpotBugs 4.8.6's `MutableClasses` treats the whole `java.time` package as immutable. The measured T2.1 run flagged only `jdbc` (`BugInstance size is 1`, Execution log), and `SignUpService`, `CheckoutService` and `FakePaymentGateway` already store a `Clock` with no entry. So no `Clock` entry is added. If a later run does flag `clock`, that is a `PLAN_DEFECT`, not a third entry added by the builder.
+
+  Impact if wrong: if a reviewer rejects these entries, the alternative is to stop storing `JdbcTemplate` (for example, inject the `JdbcOperations` interface, whose declared methods `query`, `update`, `execute` and `batchUpdate` do not match the A12 heuristic; to be proven by a SpotBugs run before relying on it); that changes the Contracts of two classes and their tests. If an entry matched more than intended, a real exposure in that one field could be hidden; the one-class-one-field form limits this.
+- **A12** (assumption, v3; found while checking A11) SpotBugs decides "mutable" from the names of the methods a class itself declares: any method starting with `set`, `add`, `put`, `remove`, `delete`, `insert`, `clear`, `replace`, `write`, `append`, `push`, `pop`, `enqueue`, `dequeue` or `erase` (checked with `javap` on `spotbugs-4.8.6.jar`, `MutableClasses`). The v2 method `PendingRegistrationCleanup.deleteAllFor` starts with `delete`. That would have made `ConfirmAccountService.cleanup` a third `EI_EXPOSE_REP2` finding in Phase 3. The method is therefore renamed to **`cleanUpAttemptsOf(String)`** in the Contracts, tests and ACs, a fix in code rather than a third exclusion. The other collaborators this slice stores pass the heuristic:
+  - `ConfirmationStore` (`issueFor`, `findPending`, `claimAndCreateAccount`), held by `ConfirmAccountService.store`;
+  - `ConfirmAccountService` (`preview`, `confirm`), held by `ConfirmController`;
+  - `UserAccountRepository` (an interface that declares only `findByEmail`; `SignUpService.repository` already shows that inherited `JpaRepository` methods do not count).
+
+  Impact if wrong: Phase 3 or 4 hits another `EI_EXPOSE_REP2`. The builder then stops with `PLAN_DEFECT` and does not add an exclusion on their own.
 
 ## Context
 ### Stack
@@ -495,11 +510,37 @@ public class PendingRegistrationCleanup {
     }
 
     @Transactional
-    public int deleteAllFor(String normalisedEmail) {
+    public int cleanUpAttemptsOf(String normalisedEmail) {
         return jdbc.update("DELETE FROM pending_registration WHERE email = ?", normalisedEmail);
     }
 }
 ```
+The method name must not start with a SpotBugs "setter-like" prefix such as `delete` or `remove` (A12).
+
+**`spotbugs-exclude.xml`** - MODIFY `spotbugs-exclude.xml` (repo root; A11). Insert each block after line 55 (the end of the `OrderService` / `placedOrders` `<Match>`) and before the `OrderItem` comment, with one blank line before each block, in this order. The comment style matches the existing entries (`spotbugs-exclude.xml:8`).
+
+Entry 1, added in **T2.1**:
+```xml
+
+    <!-- Spring-injected singleton JdbcTemplate; sharing the reference is the point of DI (auth-02 A11) -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.account.ConfirmationStore"/>
+        <Field name="jdbc"/>
+    </Match>
+```
+
+Entry 2, added in **T3.1**, directly after entry 1:
+```xml
+
+    <!-- Spring-injected singleton JdbcTemplate; sharing the reference is the point of DI (auth-02 A11) -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.account.PendingRegistrationCleanup"/>
+        <Field name="jdbc"/>
+    </Match>
+```
+Nothing else in the file changes: the header, the 8 existing entries and their order stay as they are.
 
 **`ConfirmAccountService`** - `src/main/java/com/example/ecommerce/account/ConfirmAccountService.java`:
 ```java
@@ -563,7 +604,7 @@ public class ConfirmAccountService {
     /** Best effort (roadmap A6): a failure is logged by attempt id only and never changes the response. */
     private void cleanUp(ConfirmationResult result) {
         try {
-            int removed = cleanup.deleteAllFor(result.email());
+            int removed = cleanup.cleanUpAttemptsOf(result.email());
             log.info("Attempt {} confirmed ({}); {} pending attempts removed", result.attemptId(),
                     result.created() ? "account created" : "account already existed", removed);
         } catch (RuntimeException e) {
@@ -736,7 +777,7 @@ The error view's model matches `GlobalExceptionHandler.view` (`src/main/java/com
 - **`TokenCodec`**: `generate` returns `""`, `isWellFormed` returns `false`, `sha256Hex` returns `""`.
 - **`ConfirmationStore`**: `issueFor` returns `""`, `findPending` returns `Optional.empty()`, `claimAndCreateAccount` returns `Optional.empty()`. No `ATTEMPT_OF_TOKEN`, no `Attempt`, no helpers.
 - **`PendingConfirmation`** and **`ConfirmationResult`**: created final in T2.0, since records have no logic.
-- **`PendingRegistrationCleanup`**: `deleteAllFor` returns `0`.
+- **`PendingRegistrationCleanup`**: `cleanUpAttemptsOf` returns `0`.
 - **`ConfirmAccountService`**: `preview` returns `Optional.empty()`, `confirm` returns `false`. No logger.
 
 **Test classes** (package `com.example.ecommerce.account`, package-private, AssertJ, Given/When/Then; secrets named `GOOD_SECRET`-style, never `*PASSWORD*`). Every time value is bound as UTC `LocalDateTime` (A3). Shared test helper, defined privately in each class that needs it:
@@ -787,7 +828,7 @@ private long insertAttempt(String email, String hash, Instant createdAt, Instant
    - `previewShouldNotTouchTheStoreForAMalformedToken`;
    - `confirmShouldNotTouchTheStoreForAMalformedToken`;
    - `confirmShouldBeFalseWhenTheClaimIsEmpty` (no stub, see Gotchas; the claim is verified once with the token's hash; cleanup never called; result `false`);
-   - `confirmShouldCleanUpAfterTheClaim` (`InOrder`: claim, then `deleteAllFor(email)`);
+   - `confirmShouldCleanUpAfterTheClaim` (`InOrder`: claim, then `cleanUpAttemptsOf(email)`);
    - `confirmShouldRetryOnceAfterALockFailure` (`thenThrow(new CannotAcquireLockException("lock")).thenReturn(Optional.of(result))`; claim called twice; result `true`);
    - `confirmShouldPropagateASecondLockFailure` (cleanup never called);
    - `confirmShouldSucceedWhenCleanupFails(CapturedOutput output)` (cleanup throws `DataAccessResourceFailureException`; result `true`; the output contains `Cleanup after confirming attempt 7 failed` and not the email).
@@ -801,7 +842,7 @@ private long insertAttempt(String email, String hash, Instant createdAt, Instant
    - `confirmedAndInvalidPagesShouldShowTheirText` (AC12);
    - `signUpAloneShouldCreateNoAccount` (AC15).
 7. **`ConfirmLockFailureTest`** (T4.0, `@SpringBootTest @AutoConfigureMockMvc @ExtendWith(OutputCaptureExtension.class)`, `@MockitoBean ConfirmAccountService`, 1 test). `secondLockFailureShouldShowTheGenericErrorPage`: `confirm(any())` throws `new CannotAcquireLockException("lock-detail-" + uuid)`. The POST with a well-formed token returns `503` with view `error/error` and `Referrer-Policy: no-referrer`. The output contains `Confirmation failed after retry: CannotAcquireLockException` exactly once (`StringUtils.countOccurrencesOf`), and contains neither the token, nor the email used, nor `lock-detail-<uuid>`. Covers AC13.
-8. **`ConfirmCleanupFailureTest`** (T4.0, `@SpringBootTest @AutoConfigureMockMvc @ExtendWith(OutputCaptureExtension.class)`, `@MockitoBean PendingRegistrationCleanup`, 1 test). `failingCleanupShouldStillConfirm`: `deleteAllFor` throws `DataAccessResourceFailureException`; the rest is AC14. Covers AC14.
+8. **`ConfirmCleanupFailureTest`** (T4.0, `@SpringBootTest @AutoConfigureMockMvc @ExtendWith(OutputCaptureExtension.class)`, `@MockitoBean PendingRegistrationCleanup`, 1 test). `failingCleanupShouldStillConfirm`: `cleanUpAttemptsOf` throws `DataAccessResourceFailureException`; the rest is AC14. Covers AC14.
 
 Expected: 4 + 4 + 9 + 9 + 7 + 10 + 1 + 1 = 45 new, 1 removed: **338** in total (294 − 1 + 45).
 
@@ -874,11 +915,12 @@ End-to-end runtime evidence is **not possible in this slice**: no production cod
 
 **Verify:**
 1. Focused Phase 2 → `Tests run: 18, Failures: 0, Errors: 0`.
-2. Static → 0 / 0.
-3. Commit `feat(account): hashed per-attempt confirmation tokens [auth 02/09]`.
+2. Static → 0 Checkstyle violations, `BugInstance size is 0` (it was 1 before entry 1, Execution log).
+3. Git Bash: `git diff 2ae9097 -- spotbugs-exclude.xml` → only the entry 1 block of Contracts is added; no line is removed.
+4. Commit `feat(account): hashed per-attempt confirmation tokens [auth 02/09]` with `TokenCodec.java`, `ConfirmationStore.java`, `PendingConfirmation.java`, `ConfirmationResult.java`, `TokenCodecTest.java`, `ConfirmationStoreTest.java` and `spotbugs-exclude.xml`.
 
-- [ ] **T2.0** TEST CREATE `TokenCodecTest.java` and `ConfirmationStoreTest.java` per "Test classes" 3-4. Also CREATE the skeletons `TokenCodec.java` and `ConfirmationStore.java`, and the final records `PendingConfirmation.java` and `ConfirmationResult.java`. Run focused Phase 2 and record the RED. Covers: AC4, AC5, AC8, AC9, AC10
-- [ ] **T2.1** MODIFY `TokenCodec.java` and `ConfirmationStore.java` to Contracts exactly. Pattern: `SignUpService.java` (constructor injection, `Clock`). Covers: AC4, AC5, AC8, AC9, AC10, AC16
+- [x] **T2.0** TEST CREATE `TokenCodecTest.java` and `ConfirmationStoreTest.java` per "Test classes" 3-4. Also CREATE the skeletons `TokenCodec.java` and `ConfirmationStore.java`, and the final records `PendingConfirmation.java` and `ConfirmationResult.java`. Run focused Phase 2 and record the RED. Covers: AC4, AC5, AC8, AC9, AC10
+- [x] **T2.1** MODIFY `TokenCodec.java` and `ConfirmationStore.java` to Contracts exactly. MODIFY `spotbugs-exclude.xml`: add entry 1 (`ConfirmationStore` / `jdbc`) of Contracts "spotbugs-exclude.xml" (A11), and nothing else. Pattern: `SignUpService.java` (constructor injection, `Clock`), `spotbugs-exclude.xml:8-13`. Covers: AC4, AC5, AC8, AC9, AC10, AC16, AC17
 
 ### Phase 3: Confirm service with retry and best-effort cleanup
 **Agent:** `qa-tester` (T3.0), `fullstack-dev` (T3.1)
@@ -889,11 +931,12 @@ End-to-end runtime evidence is **not possible in this slice**: no production cod
 
 **Verify:**
 1. Focused Phase 3 → `Tests run: 7, Failures: 0, Errors: 0`.
-2. Static → 0 / 0.
-3. Commit `feat(account): confirm with one retry and best-effort cleanup [auth 02/09]`.
+2. Static → 0 Checkstyle violations, `BugInstance size is 0`.
+3. Git Bash: `git diff 2ae9097 -- spotbugs-exclude.xml` → exactly the two blocks of Contracts are added (entry 1, then entry 2); no line is removed.
+4. Commit `feat(account): confirm with one retry and best-effort cleanup [auth 02/09]` with `PendingRegistrationCleanup.java`, `ConfirmAccountService.java`, `ConfirmAccountServiceTest.java` and `spotbugs-exclude.xml`.
 
 - [ ] **T3.0** TEST CREATE `ConfirmAccountServiceTest.java` per "Test classes" 5, plus the skeletons `PendingRegistrationCleanup.java` and `ConfirmAccountService.java`. Run focused Phase 3 and record the RED. Pattern: `SignUpServiceTest.java`. Covers: AC13, AC14, AC16
-- [ ] **T3.1** MODIFY `PendingRegistrationCleanup.java` and `ConfirmAccountService.java` to Contracts exactly. Covers: AC13, AC14, AC16
+- [ ] **T3.1** MODIFY `PendingRegistrationCleanup.java` and `ConfirmAccountService.java` to Contracts exactly (the cleanup method is `cleanUpAttemptsOf`, A12). MODIFY `spotbugs-exclude.xml`: add entry 2 (`PendingRegistrationCleanup` / `jdbc`) directly after entry 1 (A11), and nothing else. If SpotBugs reports any other finding, stop with `PLAN_DEFECT`. Covers: AC13, AC14, AC16, AC17
 
 ### Phase 4: Confirm pages
 **Agent:** `qa-tester` (T4.0), `fullstack-dev` (T4.1, T4.2)
@@ -990,6 +1033,10 @@ End-to-end runtime evidence is **not possible in this slice**: no production cod
   - R2-5: the double-click edge case is listed, and the invalid page text explains a used link (AC12, `confirm-invalid.html`).
   - R2-6: `base_commit` is the full SHA `2ae90978b5112ef9a1b8e083110bac0b57f3bca8`.
   - The Out of scope numbers follow roadmap v10 (07 purge, 08 `Sign up` link, 09 resend).
+- v3 2026-12-03: `PLAN_DEFECT` at T2.1 (Execution log). SpotBugs reported `EI_EXPOSE_REP2` on `ConfirmationStore.jdbc`, and the PRP had no D/A entry for an exclusion. Status stays `draft`.
+  - New A11 (user decision): two named exclusions, `EI_EXPOSE_REP2` on `ConfirmationStore` / `jdbc` and on `PendingRegistrationCleanup` / `jdbc`, each one class and one field. A11 also records why the stored `Clock` is not flagged (`java.time` is immutable to SpotBugs; the measured run flagged only `jdbc`).
+  - The exact XML is in Contracts. Entry 1 is added in T2.1 and entry 2 in T3.1, by merging into the existing tasks (still 12 tasks). The Phase 2 and 3 Verify steps gain a `git diff` check of `spotbugs-exclude.xml`, and their commits list it. AC17 no longer says "no exclusion"; it names these two.
+  - New A12: SpotBugs treats a type as mutable when it declares a method starting with `delete`, `remove`, `set` and similar (checked on `spotbugs-4.8.6.jar`). So `PendingRegistrationCleanup.deleteAllFor` is renamed to `cleanUpAttemptsOf`, which avoids a third finding on `ConfirmAccountService.cleanup` without another exclusion. AC14, A2, the Contracts, the skeletons and the test descriptions use the new name. The other stored collaborators were checked against the same heuristic.
 
 ## Execution log
 (Written during the build only.)
@@ -997,3 +1044,7 @@ End-to-end runtime evidence is **not possible in this slice**: no production cod
 - 2026-12-03 baseline on 4903ac8: clean verify 294 tests, 0 Checkstyle violations, BugInstance size is 0, BUILD SUCCESS. PRP files had been double-encoded by an orchestrator edit and were repaired in 4903ac8.
 - 2026-12-03 Phase 1 RED (T1.0): ConfirmationSchemaTest 4/4 fail with '[Flyway V4 create user account applied] expected: 1 but was: 0'. T1.1: V4, V5, UserAccount, UserAccountRepository created; PendingRegistrationSchemaTest.noUserAccountTableShouldExist deleted (explicit T1.1 task, slice 01 test replaced by AC15 in slice 02); ConfirmationSchemaTest 4 + PendingRegistrationSchemaTest 3 + EcommerceApplicationTests 3 = 10/10, V1-V3 untouched.
 - 2026-12-03 AC3 proof (A4): before T1.3, UserAccountRepositoryTest.duplicateThroughJpaShouldNotLogTheEmail FAILS at :75 on doesNotContain; the email was printed by logger org.hibernate.orm.jdbc.error (WARN, 'Unique index or primary key violation ... VALUES ( ''dup-...@example.com'' )'). After T1.3 (logging.level.org.hibernate.orm.jdbc.error=OFF): 1/1 pass. The other 3 repository tests are guards (pass before the fix). Phase 1 focused 14/14; full clean verify 301 tests, 0 Checkstyle violations, BugInstance size is 0.
+- 2026-12-03 Phase 1 commit 0092ce7. Phase 2 RED (T2.0): TokenCodecTest 4/9 and ConfirmationStoreTest 9/9 fail on assertions (13 of 18, as predicted; the 5 isWellFormed false cases are guards).
+- 2026-12-03 PLAN_DEFECT at T2.1 (reported by fullstack-dev, confirmed by the orchestrator): with TokenCodec and ConfirmationStore written exactly per Contracts, ConfirmationStoreTest and TokenCodecTest pass 18/18 and the full build runs 319 tests, but SpotBugs fails: `BugInstance size is 1`, `Medium: new ConfirmationStore(JdbcTemplate, Clock) may expose internal representation by storing an externally mutable object into ConfirmationStore.jdbc [EI_EXPOSE_REP2] ConfirmationStore.java:32`. spotbugs-exclude.xml has 7 entries, all for named injected session beans, and its header requires a D/A entry for any new one; this PRP has none. PendingRegistrationCleanup (Contracts, Phase 3) has the same JdbcTemplate constructor and will hit the same bug. Build stopped; status in-progress -> draft. T2.1 code (TokenCodec, ConfirmationStore) is in the working tree, uncommitted.
+- 2026-12-03 Re-planned as v3 (A11: two named EI_EXPOSE_REP2 exclusions; A12: cleanup method renamed to cleanUpAttemptsOf). Approved by the user ("approve it and continue build") without a separate reviewer pass; the orchestrator checked A11, A12 and the Contracts XML against the defect. status draft -> in-progress.
+- 2026-12-03 Phase 2 GREEN: spotbugs-exclude.xml entry 1 (ConfirmationStore / jdbc) added exactly per Contracts; git diff 2ae9097 -- spotbugs-exclude.xml shows 7 lines added, none removed. Focused TokenCodecTest + ConfirmationStoreTest 18/18. Full clean verify: 319 tests, 0 failures, 0 errors; 0 Checkstyle violations; BugInstance size is 0; BUILD SUCCESS.

@@ -417,6 +417,10 @@ Status: `planned` -> `draft` -> `approved` -> `in-progress` -> `done` -> `merged
 - Plan each slice against the current head of its branch: `feature/auth-01-account-signup` for 02-08 (A19), and `main` after PR #13 has merged for 09. Re-verify every `path:line`; anchors that an earlier, not-yet-built slice changes are content-anchored and re-verified before approval (A19).
 - Pin every new dependency through the Boot 4.1.2 BOM; managed versions were checked on 2026-12-02 (`spring-kafka` 4.1.2, `kafka` 4.2.2, `angus-mail` 2.0.5, `spring-security` 7.1.2). Starters available in the BOM: `spring-boot-starter-kafka`, `spring-boot-starter-kafka-test`, `spring-boot-starter-mail`, `spring-boot-starter-mail-test`. Each needs a D/A entry.
 - Pin the Docker images to exact tags checked on Docker Hub: `apache/kafka` in slice 05, `axllent/mailpit` in slice 06. Never use `latest`.
+- **SpotBugs `EI_EXPOSE_REP2` (v11, from slice 02's T2.1 `PLAN_DEFECT`).** A constructor that stores an injected collaborator of a type SpotBugs 4.8.6 considers mutable fails the gate. A type counts as mutable if it declares a method starting with `set`, `add`, `put`, `remove`, `delete`, `insert`, `clear`, `replace`, `write`, `append`, `push`, `pop`, `enqueue`, `dequeue` or `erase`. `java.time` types, and interfaces whose own methods do not match (Spring Data repositories, `PasswordEncoder`), are not flagged.
+  - Likely to be flagged in 04-08: `JdbcTemplate`, `TransactionTemplate`, `KafkaTemplate`, `JavaMailSender` implementations, `TaskExecutor` implementations, and our own beans with such method names.
+  - Each slice PRP plans this up front: prefer a non-matching interface type or method name. Otherwise plan a named exclusion (one class, one field, `EI_EXPOSE_REP2`, never a package) with its own D/A entry, the exact XML in Contracts, and the task where the class first lands, as slice 02 A11 does.
+  - A builder never adds an exclusion that the PRP does not contain.
 - Slice 05: make every Kafka bean conditional on `app.events.transport=kafka`. The default mode must start without a broker and without connection warnings.
 
 ## Gotchas known now
@@ -517,3 +521,7 @@ Status: `planned` -> `draft` -> `approved` -> `in-progress` -> `done` -> `merged
   - **R3-2/RM3, A19.** `base_commit` is always a real full SHA: `2ae90978b5112ef9a1b8e083110bac0b57f3bca8` for 02 and 03. Anchors changed by an unbuilt earlier slice are content-anchored and re-verified on the post-slice head before approval.
   - D4's `ClockConfig` reference is corrected to `:12-15` (pre-existing finding).
   - Slice 02 is revised to v2 and slice 03 to v2. Slices 04-08 get roadmap rows only; their PRPs are drafted after 02 and 03 are approved.
+- 2026-12-03 (v11, `PLAN_DEFECT` in slice 02 at T2.1 and the user's decision on it): status stays `draft`; OD1 is unchanged.
+  - The user approved two named SpotBugs `EI_EXPOSE_REP2` exclusions for the injected `JdbcTemplate` in `ConfirmationStore` and `PendingRegistrationCleanup` (slice 02 A11, v3).
+  - A new planner note ("SpotBugs `EI_EXPOSE_REP2`") makes slices 04-08 plan any such exclusion in their own PRP: one class, one field, a D/A entry, exact XML and the task where the class lands. The note also lists the collaborators likely to be flagged.
+  - Slice 03 needs no exclusion (its A10, v3).

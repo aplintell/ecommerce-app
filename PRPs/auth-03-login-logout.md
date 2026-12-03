@@ -135,6 +135,14 @@ Login and logout send no email and publish nothing, so they do not affect the ru
 - **A7** (assumption) `GET /login` shows the form even to a signed-in user. That is harmless, because login only replaces the session's user. Impact if wrong: none.
 - **A8** (A9 of slice 02) Every `mvnw.cmd` call starts with `$env:JAVA_HOME="C:\Program Files\Java\jdk-21.0.12";`.
 - **A9** (assumption) No new dependency, and no Thymeleaf Spring Security extras: the header uses a model attribute. Impact if wrong: none.
+- **A10** (assumption, v3; after slice 02's SpotBugs `PLAN_DEFECT`, slice 02 A11/A12) **No SpotBugs exclusion is needed in this slice.** `EI_EXPOSE_REP2` fires only when a constructor stores a type that SpotBugs 4.8.6 considers mutable: a type declaring a method that starts with `set`, `add`, `put`, `remove`, `delete`, `insert` or similar. `java.time` and interfaces whose own methods do not match are not flagged. Checked per class:
+  - `AccountUserDetailsService.accounts` is `UserAccountRepository`, an interface that declares only `findByEmail`. `SignUpService.repository` already passes the gate the same way.
+  - `CartPreservingLogoutHandler`, `CurrentUser` and `LoginController` store no injected field.
+  - `SecurityConfig` receives `CartPreservingLogoutHandler` as a `@Bean` method parameter, not a field.
+  - `GlobalModelAdvice`, `GlobalExceptionHandler` and `ConfirmController` gain no field.
+  - `spotbugs-exclude.xml` is not changed.
+
+  Impact if wrong: Phase 1-3 static checks report `EI_EXPOSE_REP2`. The builder then stops with `PLAN_DEFECT`; no exclusion is added without a D/A entry.
 
 ## Context
 ### Stack
@@ -670,6 +678,7 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
   - R3-4: A3 cites `spring-security-core` 7.1.2. Out of scope cites roadmap OD7 for password reset.
   - Follow-up of slice 02 R2-1: the lock-failure handler is now local to `ConfirmController`, so T3.1 also adds `currentUserEmail` to `ConfirmController.lockFailure` (A6).
   - OD8 closed by the user (option B): D3, D4, the Goal and AC13 say the `Sign up` link arrives at the end of PR #13, in slice 08 after the purge (07). The Out of scope numbers follow roadmap v10.
+- v3 2026-12-03: check after slice 02's SpotBugs `PLAN_DEFECT`. New A10 records, class by class, why no `EI_EXPOSE_REP2` exclusion is needed here. No Contract, task or count changes. Status stays `draft`.
 
 ## Execution log
 (Written during the build only.)
