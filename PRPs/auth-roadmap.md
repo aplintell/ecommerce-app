@@ -10,7 +10,7 @@ created: 2026-12-02
 ## Goal
 Shoppers sign up with an email address and a password. The account exists only after they confirm the address from a link in an email, which is sent through a Kafka-driven pipeline. Then they log in and log out with the standard HTTP session. The series starts fresh from `main` (3a5cc11) and stands alone: it does not build on the `login` series.
 
-What ships across the series:
+What ships across the series. Delivery order since v10: 01 sign-up, 02 confirm, 03 login and logout, 04 flood limit, 05 Kafka, 06 email, 07 purge, 08 `Sign up` link. Slices 01-08 ship together in PR #13 (A19); 09 resend follows in its own PR.
 1. **Pending sign-up.** `GET/POST /signup` stores a **pending registration**: the normalised email, a bcrypt hash and timestamps. Every attempt gets its own row, and no attempt ever replaces another. No `user_account` row is created (D2).
 2. **Confirmation creates the account.** Every sign-up attempt gets its own token (D11). Tokens are hashed, valid for 24 h and single use. The link opens a page that shows the address and the time of the attempt, with a `Confirm my email` button (a POST; opening the link changes nothing). Confirming creates the `user_account` row from **that attempt's** hash. It also deletes every pending attempt for the address, together with their tokens (best effort right after commit, A6; the A13 purge is the backstop). `user_account` therefore never holds an unconfirmed account. The residual takeover risk of one-click links is accepted by the user (A16).
 3. **Requests with a flood limit.** Every sign-up and resend stores an `email_request` row, but only after an atomic per-address claim succeeds: a 60 s cooldown plus a daily cap, keyed by an HMAC of the normalised email. A throttled request gets the identical response and no email (D10).
@@ -24,7 +24,7 @@ What ships across the series:
 6. **Resend.** `/signup/resend` follows the same path and gives the same response for every address.
 7. **Retention.** A scheduled purge deletes request rows, expired pending registrations, old tokens and old rate-limit rows (A13). It is in place before any entry point becomes visible.
 8. **Login and logout.** These use the HTTP session (Spring Security form login, `HttpSessionSecurityContextRepository`), and the session id changes on login. A pending (unconfirmed) address has no account, so login fails with the same generic message as a wrong password. The login page shows every visitor a "Didn't get the email? Send it again" link. Logout is POST-only with CSRF and keeps the cart.
-9. **Visible login state.** The header shows `Log in` / `Sign up`, or the signed-in email with `Log out`. Entry points stay hidden until this last slice.
+9. **Visible login state.** The header shows `Log in`, or the signed-in email with `Log out`, from slice 03. The header's `Sign up` link and the login page's sign-up link appear in slice 08, the last slice of PR #13, after email (06) and the purge (07) (A9, OD8 closed). The login page's resend link arrives with resend (09).
 
 ## Decisions shared by all slices
 - **D1** (user decision, 2026-12-02) Start fresh. This is a new series based on `main` (3a5cc11ad33bd221e7cff5718eb85e5a89368d4c), and every slice branches from `main` as `feature/auth-NN-<slug>`. The series does not build on the `login` series. Its `PRPs/login-roadmap.md`, `PRPs/login-01-account-store.md` and code exist only on `origin/feature/login-01-account-store` (draft PR #11, unmerged). Ideas from that branch are reused here as plain, re-justified decisions:
@@ -56,7 +56,7 @@ What ships across the series:
   - the confirmation link expires after 24 h and is single use;
   - a resend issues a new token and invalidates the older ones;
   - only a hash (SHA-256) of the token is stored;
-  - time comes from the injected `Clock` (`src/main/java/com/example/ecommerce/config/ClockConfig.java:10-14`).
+  - time comes from the injected `Clock` (`src/main/java/com/example/ecommerce/config/ClockConfig.java:12-15`).
 
   *v5, applying D11:* tokens belong to an attempt (`confirmation_token.pending_registration_id`).
   - A resend issues a new token for the newest live attempt and invalidates that attempt's older tokens (A17).
@@ -118,24 +118,26 @@ What ships across the series:
   - Sign-up and resend never show an "already in use", "already registered" or "pending" error, for any address state.
   - A valid sign-up for a pending address is accepted like any other: a new attempt is stored, and an email with that attempt's own link is sent (D9, D11).
   - The only exception is the user-decided flood limit (A11). After 5 requests per address per UTC day, or within 60 s of the last one, the response is still identical but no email is sent. **Accepted risk (A18):** a stranger can spend an address's daily cap, and the owner then receives no link until the next UTC day.
-- **D13** (user decision, 2026-12-03, "prevent account enumeration") One generic response. Sign-up (slice 01) and resend (slice 06) always end on `GET /signup/check-email`. That page shows exactly one message: `If this email is eligible, we've sent a verification link.`.
+- **D13** (user decision, 2026-12-03, "prevent account enumeration") One generic response. Sign-up (slice 01) and resend (slice 09) always end on `GET /signup/check-email`. That page shows exactly one message: `If this email is eligible, we've sent a verification link.`.
   - The response is identical for every address state: new, pending, verified, no account and throttled. That means the same status (`302`), the same `Location` (`/signup/check-email`), no flash attributes, and a byte-identical body for the followed `GET`. The **response** is identical; the request-thread **timing** is not exactly equal for throttled requests (accepted residual, A4).
   - Only a validation error (a malformed email or an invalid password) re-renders the form. That depends on the typed input alone, never on the address's state.
   - The page text is static template text, like every other page. The project keeps no page text in `messages.properties`, which holds only `typeMismatch` entries.
 - **D14** (user decision, 2026-12-03) The verified-account email. When a sign-up or a resend targets an address that already has a verified account (`user_account` row), the consumer sends **no verification link**. It sends this email instead, worded exactly: `Someone tried to sign up with your email; click here to log in.`. (v6: the user approved dropping "or reset your password", OD7.)
   - It carries no token and creates no token row.
   - It goes through the same `email_request` row, the same flood limit (A11) and the same idempotent claim (A7) as every other email.
-  - It never reads or writes the account's `password_hash` or any other `user_account` column. The sign-up's pending attempt stays untouched until the purge (A13) or a later confirm removes it. A test in slice 05 asserts that the account row is byte-identical before and after.
-  - The email's single link is `<app.public-base-url>/login`, which exists from slice 08 (OD7 closed: login link only). The email mentions no password reset.
+  - It never reads or writes the account's `password_hash` or any other `user_account` column. The sign-up's pending attempt stays untouched until the purge (A13) or a later confirm removes it. A test in slice 06 asserts that the account row is byte-identical before and after.
+  - The email's single link is `<app.public-base-url>/login`, which exists from slice 03 (OD7 closed: login link only). The email mentions no password reset.
   - This replaces the v4 "You already have an account. Log in at ..." email for both sign-up and resend (A15 is closed).
-- **A1** (assumption) Package `com.example.ecommerce.account` holds:
+- **A1** (assumption; renumbered in v9) Package `com.example.ecommerce.account` holds:
   - `AccountRules`, `LengthLimitedPasswordEncoder`, `PendingRegistration`, `PendingRegistrationRepository`, `SignUpService`, `SignUpForm`, `AccountController` (slice 01);
   - `UserAccount`, `UserAccountRepository` and the token and confirm types (02);
-  - the request and limiter types (03);
-  - the dispatch types (04);
-  - the mail types (05);
+  - the login types (03);
+  - the request and limiter types (04);
+  - the dispatch types (05);
+  - the mail types (06);
   - the purge job (07);
-  - the login types (08).
+  - no new types for the `Sign up` link (08: templates and redirects only);
+  - the resend types (09).
 
   Templates live in `templates/account/`. The table is `user_account` (`user` is reserved). Every account gets the single authority `ROLE_USER`. Impact if wrong: renames in later slices.
 - **A2** (assumption) Email addresses are trimmed, lower-cased with `Locale.ROOT`, at most 254 characters and printable ASCII only. Their format is checked with `@Email`. Reason for ASCII only: MySQL 8's default collation `utf8mb4_0900_ai_ci` ignores accents and case, but H2 does not. Lower-case ASCII values compare the same in both databases, so the H2 tests prove the real behaviour. Impact if wrong: internationalised addresses cannot sign up.
@@ -157,8 +159,8 @@ What ships across the series:
   - the executor runs `KafkaTemplate.send` (which can block on metadata for `max.block.ms`) or the in-process handler;
   - the request thread never talks to SMTP, waits for a Kafka ack or issues a token.
 
-  Slices 04 and 06 each get an AC proving it: with a publisher stub that blocks, the POST still returns at once. Login uses Spring Security's default user-not-found timing mitigation, which encodes a dummy password for unknown users. Impact if wrong: a security finding; fix before merge.
-- **A5** (assumption) Template login state comes from a model attribute (`currentUserEmail`) set by `GlobalModelAdvice` and `GlobalExceptionHandler.view(...)`. `thymeleaf-extras-springsecurity` stays out. Impact if wrong: none.
+  Slices 05 and 09 each get an AC proving it: with a publisher stub that blocks, the POST still returns at once. Login uses Spring Security's default user-not-found timing mitigation, which encodes a dummy password for unknown users. Impact if wrong: a security finding; fix before merge.
+- **A5** (assumption) Template login state comes from a model attribute (`currentUserEmail`) set by `GlobalModelAdvice`, `GlobalExceptionHandler.view(...)` and, since v10, the controller-local `ConfirmController.lockFailure` (A6). `thymeleaf-extras-springsecurity` stays out. Impact if wrong: none.
 - **A6** (assumption implementing D11; **rewritten in v5**) The confirm flow, slice 02:
   - **`GET /signup/confirm?token=...`** changes nothing.
     - For a valid token (not expired, used or invalidated, and its attempt still live), it shows `<h1>Confirm your email address</h1>`, the address, `Sign-up requested at <attempt time> UTC`, the hint `If you did not sign up at that time, close this page.`, and a form with a hidden `token` field and `<button type="submit" class="button primary">Confirm my email</button>`. The form POSTs to `/signup/confirm` with CSRF.
@@ -172,7 +174,7 @@ What ships across the series:
        - Do **not** use `INSERT ... WHERE NOT EXISTS`: on MySQL its subquery takes shared next-key locks on the absent key, and two racing confirms then deadlock.
        - A deadlock or lock-wait failure (`PessimisticLockingFailureException`) rolls back the whole transaction; retry it once. On retry, a concurrent winner's account is seen as "already exists".
        - **How to retry (v8, review note R3).** The confirm service calls `transactionTemplate.execute(...)` from a method that is **not** `@Transactional`, catches the lock failure outside the template, and calls `execute(...)` once more. A retry inside a `@Transactional` method would run in the same, already rolled-back transaction.
-       - **A second lock failure** propagates to `GlobalExceptionHandler`, which shows the generic error page. Nothing logged on this path may contain the token or the email; log the token row id at most.
+       - **A second lock failure** propagates to a **controller-local** `@ExceptionHandler` in `ConfirmController` (**v10**, review R2-1), which shows the generic error page with status 503 and logs one safe line: `Confirmation failed after retry` plus the exception's class name, never its message (it may contain SQL). It is not in `GlobalExceptionHandler`, because a global handler would also catch checkout's `PESSIMISTIC_WRITE` lock failures (`ProductRepository`, `CheckoutService`) and turn them into a silent 503. Nothing logged on this path may contain the token or the email.
        - The slice 02 test plan stubs one lock failure (retry succeeds, redirect to `/signup/confirmed`) and two lock failures (generic error page, and captured logs contain neither the token nor the email).
     2. **After the confirm transaction returns, in a separate `TransactionTemplate` call** (or `PROPAGATION_REQUIRES_NEW` if it runs from an `afterCommit` callback): delete every `pending_registration` row for the email (their tokens cascade).
        - This is kept out of the confirm transaction on purpose. Inside it, the cascade would lock other confirms' token rows while they wait on the account key, which is a lock-order deadlock on MySQL.
@@ -182,7 +184,7 @@ What ships across the series:
   - Both pages send `Referrer-Policy: no-referrer` and load no third-party resources.
 
   Impact if wrong: slice 02 is re-planned; slice 01 is unaffected.
-- **A7** (assumption) Message, request row and idempotency (slices 03-06):
+- **A7** (assumption) Message, request row and idempotency (slices 04-06 and 09):
   - **The Kafka message is `{"eventId": "<uuid>"}`.** It never carries the email or a token.
   - **The request row.** `eventId` is the primary key of `email_request`. Its columns are:
     - `id CHAR(36)`;
@@ -195,39 +197,41 @@ What ships across the series:
     The consumer loads this row.
   - **Claiming the row.** The consumer first claims it with `UPDATE email_request SET sent_at = :now WHERE id = :id AND sent_at IS NULL`. If no row is updated, the event is a redelivery (or the row was purged), and the consumer skips it without sending anything.
   - **After the claim.** The consumer decides the email per D9. For link emails it issues a token **for the attempt**: for `SIGN_UP`, the row's own attempt; for `RESEND`, the newest live attempt (A17). It stores only the hash, so the raw token exists only in its memory and in the email. Then it sends. The kind is chosen by the D9 precedence (verified account, then live attempt, then unknown), so an attempt that is gone (confirmed or purged) or expired falls through to the next rule.
-  - **Slice 04 has no sender yet.** The consumer claims the row (`sent_at = :now`), decides the kind and issues tokens, but sends nothing until slice 05 adds the `MailGateway`. So `sent_at` means "handled", and an email requested while only slice 04 is deployed is never sent, not even after slice 05.
-    - This is acceptable because no entry point is linked before slice 09 (A9), so only someone typing `/signup` could hit it.
-    - Every such request is a throwaway: the user can sign up again once 05 is live.
-    - The slice 04 PRP states this interim behaviour in an AC.
+  - **Slice 05 has no sender yet.** The consumer claims the row (`sent_at = :now`), decides the kind and issues tokens, but sends nothing until slice 06 adds the `MailGateway`. So `sent_at` means "handled", and an email requested while only slice 05 is deployed is never sent, not even after slice 06.
+    - This is acceptable because no entry point is linked before slice 08 (A9), and the commit after 05 never reaches `main` on its own (A19), so only someone typing `/signup` on that branch state could hit it.
+    - Every such request is a throwaway: the user can sign up again once 06 is live.
+    - The slice 05 PRP states this interim behaviour in an AC.
   - **When the send fails.** If the send throws, the consumer releases the claim (`sent_at = NULL`) and rethrows, for a bounded retry. If it crashes between the claim and the send, that email is lost (at most once); the user can resend.
   - **Links.** They are built from `app.public-base-url`, never from the request's `Host` header.
 
-  Impact if wrong: a redesign of slices 03-06 before they are planned.
+  Impact if wrong: a redesign of slices 04-06 and 09 before they are planned.
 - **A8** (assumption) Checkout stays open to guests. Accounts are not linked to orders. Impact if wrong: a follow-up slice after 09.
-- **A9** (assumption) Interim states on `main` are deliberate:
-  - after 01, `/signup` (URL only) stores pending attempts; nothing is sent and nothing links to it. Attempts are **not yet rate-limited**, because the flood limit arrives in 03, before the first dispatch in 04 (D10);
-  - after 02, confirm works with tokens issued by tests and creates the account;
-  - after 03, sign-up runs the per-address claim and stores the attempt plus an `email_request` row; a throttled request stores nothing. Nothing is dispatched yet;
-  - after 04, requests go over Kafka (mandatory in `prod`). The consumer claims the request, decides the email kind and issues tokens, but sends no email yet;
-  - after 05, emails are sent (SMTP in `prod`, the logging gateway by default);
-  - after 06, resend works by URL;
-  - after 07, the purge runs;
-  - after 08, login and logout work by URL;
-  - after 09, the header and links are visible.
+- **A9** (assumption; **rewritten in v9** for the new order and A19, **updated in v10** for OD8) Interim states. Slices 01-08 ship together in PR #13 (A19), so `main` jumps from "nothing" straight to the state after 08. The states below are the commits inside PR #13, and only the final one reaches `main`:
+  - after 01 (done), `/signup` (URL only) stores pending attempts. Nothing is sent and nothing links to it;
+  - after 02, confirm works with tokens issued **by tests**, and creates the account. No real user can obtain a link yet;
+  - after 03, login and logout work, and the header shows `Log in` / `Log out`. **Honest state:** until slice 06 delivers email, no real user can confirm an address, so login is usable only in tests. The dev demo account planned in the first v9 draft was dropped (see the v9 Log);
+  - after 04, sign-up runs the per-address claim and stores the attempt plus an `email_request` row. A throttled request stores nothing. Nothing is dispatched yet;
+  - after 05, requests go over Kafka (mandatory in `prod`). The consumer claims the request, decides the email kind and issues tokens, but sends no email yet. This commit never reaches `main` on its own, so A7's "lost interim email" case cannot happen there;
+  - after 06, emails are sent (SMTP in `prod`, the logging gateway by default, Mailpit locally). **The full real-user path works by URL:** type `/signup`, receive the email, open the link, press `Confirm my email`, log in, log out. Nothing links to `/signup` yet, and nothing deletes old rows yet;
+  - after 07, the hourly purge deletes request rows, expired attempts, old tokens and old limit rows (A13);
+  - after 08, the header shows `Sign up` to guests and the login page links to sign-up. **PR #13 merges here**;
+  - after 09 (own PR from `main`), resend works, and the login, check-email and invalid-link pages link to it.
 
-  No entry point is linked before the purge exists (A13). Impact if wrong: an earlier slice exposes a half-finished flow. The hidden-entry-point ACs check this.
+  **The flood limit still lands before the first dispatch.** Login (03) sends no email and creates no `email_request` row. The first dispatch is slice 05, and the limit is slice 04.
+
+  **No sign-up link before the purge exists (A13; OD8 closed in v10 with option B).** `/signup` stays URL-only until slice 08, which comes after the purge (07). Showing it earlier would invite real traffic whose personal data nothing deletes yet. The enumeration rules hold either way. Impact if wrong: an earlier slice exposes a half-finished flow. The hidden-entry-point guard tests (slice 01 `SignUpSecurityTest.signUpShouldNotBeLinkedFromTheShop`, slice 03 `HeaderAccountControlTest.headerAndLoginPageShouldNeverLinkToSignUp`) check this, and slice 08 changes them in explicit tasks.
 - **A10** (assumption implementing D3 and the request "use kafka to handle send confirmation email") **Kafka is the production path for every email, and `prod` never bypasses it.**
-  - Slice 04 sets these in `application-prod.properties`, with a test asserting `app.events.transport=kafka` for the `prod` profile:
+  - Slice 05 sets these in `application-prod.properties`, with a test asserting `app.events.transport=kafka` for the `prod` profile:
     - `app.events.transport=kafka`;
     - `spring.kafka.bootstrap-servers=${KAFKA_BOOTSTRAP_SERVERS}`;
     - `spring.kafka.producer.acks=all`;
     - `spring.kafka.producer.properties.enable.idempotence=true`.
   - The in-process transport (the default) exists only for tests and local runs without a broker.
-  - The compose run (README, slice 05) uses `app.events.transport=kafka` and `app.mail.sender=smtp`.
-  - Kafka dispatch (04) lands before email delivery (05).
+  - The compose run (README, slice 06) uses `app.events.transport=kafka` and `app.mail.sender=smtp`.
+  - Kafka dispatch (05) lands before email delivery (06).
 
   Impact if wrong: if Kafka should be the default everywhere, local runs then need `docker compose up`.
-- **A11** (**user decision, 2026-12-03**; an assumption in v4, implementing D10) Flood limit, slice 03. It allows 5 requests per address per UTC day plus a 60 s cooldown, shared by sign-up and resend. The D14 verified-account email counts too. Table `email_send_limit` has these columns: `email_key CHAR(64)` primary key (A12), `last_request_at DATETIME(6)`, `day_count INT`, `window_day DATE`. The claim (**rewritten in v7**, review F1) works like this:
+- **A11** (**user decision, 2026-12-03**; an assumption in v4, implementing D10) Flood limit, slice 04. It allows 5 requests per address per UTC day plus a 60 s cooldown, shared by sign-up and resend. The D14 verified-account email counts too. Table `email_send_limit` has these columns: `email_key CHAR(64)` primary key (A12), `last_request_at DATETIME(6)`, `day_count INT`, `window_day DATE`. The claim (**rewritten in v7**, review F1) works like this:
   0. **Its own short transaction.** `EmailSendLimiter.tryClaim` runs in a `TransactionTemplate` with `PROPAGATION_REQUIRES_NEW` and `ISOLATION_READ_COMMITTED`, using `JdbcTemplate`. It commits **before** the separate transaction that stores the attempt and the `email_request` row (A4). Under `READ COMMITTED`, InnoDB takes no gap locks for searches, so the step 2 `UPDATE` locks only the one existing row.
   1. **Seed the row.** `INSERT INTO email_send_limit (email_key, last_request_at, day_count, window_day) VALUES (:key, :threshold, 0, :today)`.
      - A `DuplicateKeyException` means the row already exists; it is caught and ignored.
@@ -243,11 +247,11 @@ What ships across the series:
        - each request then needs an exclusive (X) lock for the `UPDATE`;
        - both wait for the other to release its S lock, and InnoDB picks a victim.
      - The outcome is still correct. Failing closed is right here, because a concurrent request for the same address is claiming the slot, and the response stays the identical D13 302.
-     - **Optional alternative for the slice 03 planner: UPDATE first under `READ COMMITTED`.** Run the conditional `UPDATE` first. Only if it updates 0 rows **and** the row is absent, seed it and repeat the `UPDATE`. On the common path (the row exists) no S lock is taken, so concurrent requests just queue on the X lock.
+     - **Optional alternative for the slice 04 planner: UPDATE first under `READ COMMITTED`.** Run the conditional `UPDATE` first. Only if it updates 0 rows **and** the row is absent, seed it and repeat the `UPDATE`. On the common path (the row exists) no S lock is taken, so concurrent requests just queue on the X lock.
        - The cost is a statement-count difference between the first request for an address (within the 48 h purge window) and later ones.
        - Like the A4 residual, this reveals request history, never account state.
-       - The choice is left to the slice 03 planner, and must be justified there.
-     - **Isolation must be proven.** `ISOLATION_READ_COMMITTED` on a `TransactionTemplate` takes effect only through `JpaTransactionManager` with `HibernateJpaDialect`, which is Boot's default with JPA. Slice 03 must prove it with a test, for example by asserting `Connection.getTransactionIsolation() == Connection.TRANSACTION_READ_COMMITTED` inside the callback through `DataSourceUtils.getConnection(dataSource)`.
+       - The choice is left to the slice 04 planner, and must be justified there.
+     - **Isolation must be proven.** `ISOLATION_READ_COMMITTED` on a `TransactionTemplate` takes effect only through `JpaTransactionManager` with `HibernateJpaDialect`, which is Boot's default with JPA. Slice 04 must prove it with a test, for example by asserting `Connection.getTransactionIsolation() == Connection.TRANSACTION_READ_COMMITTED` inside the callback through `DataSourceUtils.getConnection(dataSource)`.
   4. **No refund.** A claimed slot is never given back, even if the later store transaction fails. The cap is a ceiling on requests, so a lost slot only makes it stricter.
   5. **Shared key.** Sign-up and resend use the same key, so together they cannot exceed the limit.
 
@@ -257,7 +261,7 @@ What ships across the series:
 
   A throttled call would also need `IF()` expressions whose meaning depends on the order of the SET assignments. Seed-then-update gives a plain 1-or-0 answer on both databases.
 
-  **Testing limits.** H2 cannot reproduce InnoDB gap and next-key locking. The MySQL locking argument above lives in the PRP and is reviewed there. Slice 03 tests:
+  **Testing limits.** H2 cannot reproduce InnoDB gap and next-key locking. The MySQL locking argument above lives in the PRP and is reviewed there. Slice 04 tests:
   - every branch on H2;
   - a concurrent-first-request test on H2, where exactly one of N parallel claims returns `true`;
   - the lock-failure mapping with a stubbed `JdbcTemplate` that throws `CannotAcquireLockException`.
@@ -268,7 +272,7 @@ What ships across the series:
   - In the default profile and in tests it is blank, and a random key is generated at start-up. Rate limits then reset on restart, which is acceptable outside `prod`. Rotating the secret resets all limits.
 
   Reason: the limiter only needs equality, and a keyed hash cannot be reversed by a dictionary attack without the secret. Impact if wrong: if the plain email were needed for support, it is still available on `email_request` until purge.
-- **A13** (assumption) Retention and purge, slice 07. An hourly `@Scheduled` job (`app.auth.purge-cron=0 15 * * * *`) uses the `Clock` and deletes:
+- **A13** (assumption; **v10:** now slice 07, inside PR #13, by the user's OD8 decision) Retention and purge, slice 07. An hourly `@Scheduled` job (`app.auth.purge-cron=0 15 * * * *`) uses the `Clock` and deletes:
 
   | Data | Deleted when |
   |---|---|
@@ -277,7 +281,7 @@ What ships across the series:
   | `confirmation_token` | 24 h after `expires_at`, used or not, and with its attempt (`ON DELETE CASCADE`, D11) |
   | `email_send_limit` | when `last_request_at` is more than 48 h old |
 
-  `user_account` rows are kept (account deletion is out of scope). No entry point is visible before slice 07 has merged (A9). Impact if wrong: personal data kept longer than needed.
+  `user_account` rows are kept (account deletion is out of scope). No sign-up or resend entry point is visible before slice 07 is done: the `Sign up` link comes in 08 and the resend links in 09 (A9). Impact if wrong: personal data kept longer than needed.
 - **A14** (assumption implementing D11 and D12) Each attempt is independent. Repeat sign-ups for a pending address each store their own row with their own hash, and no attempt ever replaces or edits another.
   - Each attempt gets its own token and its own email.
   - Attempts stay valid until their `expires_at` or until any confirmation for the address (removal is best effort right after commit, A6; the A13 purge is the backstop).
@@ -305,10 +309,28 @@ What ships across the series:
   - Why: a resend request carries no attempt id, and the newest attempt is most likely the one the requester just made.
   - The A16 risk applies equally: the newest attempt may be an attacker's. The email's attempt time is what lets the owner tell.
 
-  Impact if wrong: slice 06 picks a different attempt, or sends one email per live attempt (more mail, still under the A11 cap).
+  Impact if wrong: slice 09 picks a different attempt, or sends one email per live attempt (more mail, still under the A11 cap).
 - **A18** (**accepted risk**, user decision 2026-12-03 (v6)) The shared limit can block an address for a day. It allows 5 requests per address per UTC day plus a 60 s cooldown, shared by sign-up and resend (A11). A stranger can send 5 requests for someone else's address. The owner's own sign-ups and resends then get the identical D13 response but no email until 00:00 UTC.
 
-  **Impact:** the owner cannot finish signing up, or get a new link, for up to one UTC day. No account or password is changed, and no address is revealed. The user accepts this in exchange for the protection against email bombing. Slice 03 documents it in an AC; no extra mitigation is planned.
+  **Impact:** the owner cannot finish signing up, or get a new link, for up to one UTC day. No account or password is changed, and no address is revealed. The user accepts this in exchange for the protection against email bombing. Slice 04 documents it in an AC; no extra mitigation is planned.
+
+- **A19** (**user decision, 2026-12-03 (v9), widened in v10** by the OD8 answer; overrides D7's "one slice = one PR" for this series, at the user's request) Slices 01-08 are built on the one branch `feature/auth-01-account-signup` and ship together in **PR #13** (base `main`). They do not get branches of their own.
+  - Each slice keeps its own PRP, phases, RED tasks, commits tagged `[auth NN/09]` and Execution log, so review stays slice by slice.
+  - Each slice PRP's frontmatter has `branch: feature/auth-01-account-signup` and `base_branch: main`. `base_commit` is the full SHA of a real commit the plan was researched on (**v10**, review R3-2/RM3): `2ae90978b5112ef9a1b8e083110bac0b57f3bca8` for both 02 and 03, because 03 was researched on that commit plus slice 02's Contracts. A later slice's PRP marks every anchor that an earlier, not-yet-built slice changes as **content-anchored** (method or text, not line numbers). Before such a PRP is approved, the planner re-verifies every `path:line` on the branch head after the earlier slice is done and records the head SHA in the Revision log.
+  - CI and the SonarQube Cloud Quality Gate are checked on PR #13 after each slice, and the PR merges only after slice 08 is `done`.
+  - Slice 09 returns to the normal rule: its own branch and PR, from `main` after PR #13 merges.
+
+  Impact if wrong: PR #13 grows to eight slices. Reviewers read it commit by commit, following the slice PRPs.
+- **A20** (assumption; v9) Flyway version plan. On the PR #13 branch:
+
+  | Version | Slice | Creates |
+  |---|---|---|
+  | V3 | 01 | `pending_registration` (merged into the branch) |
+  | V4 | 02 | `user_account` |
+  | V5 | 02 | `confirmation_token` |
+  | V6 | 04 | `email_request` + `email_send_limit` |
+
+  Slices 03, 05, 06 and 08 add no migration. Slice 07 (purge) deletes rows only; if its planner needs an index for the deletes, it takes V7 on the branch and says so with a D/A entry. Slice 09 takes the next free number on `main`. OD1's clash with the `login` branch still applies to V3 and V4.
 
 ## Open decisions for the user
 - **OD1** (coexistence with the `login` series, user decision needed) The `login` series stays as it is: `origin/feature/login-01-account-store`, draft PR #11. This series does not touch them. Both series add an account table and an account package: `user_account`, `UserAccount`, `UserAccountRepository`, `LengthLimitedPasswordEncoder`, `AccountService` in `com.example.ecommerce.account`, and a `PasswordEncoder` bean in `SecurityConfig`. **Both also add Flyway `V3`:** that branch has `V3__create_user_account.sql`, and auth slice 01 has `V3__create_user_account.sql` with an extra `email_confirmed_at` column. The latest migration on `main` is `V2__seed_catalog.sql`. Consequences:
@@ -318,10 +340,10 @@ What ships across the series:
 
   No recommendation is made here. The user decides the order and how the overlap is resolved.
 
-  *Factual note added in v4, decision unchanged:* auth slice 01 now adds `V3__create_pending_registration.sql`, and `user_account` (without `email_confirmed_at`) arrives in auth slice 02 as `V4`. The Flyway version `V3` still clashes, and so do `user_account`, `UserAccount`, `UserAccountRepository`, `LengthLimitedPasswordEncoder` and the `PasswordEncoder` bean. There is no `AccountService` in auth any more: the service is `SignUpService`.
+  *Factual note added in v4, decision unchanged:* auth slice 01 now adds `V3__create_pending_registration.sql`, and `user_account` (without `email_confirmed_at`) arrives in auth slice 02 as `V4`. The Flyway version `V3` still clashes, and so do `user_account`, `UserAccount`, `UserAccountRepository`, `LengthLimitedPasswordEncoder` and the `PasswordEncoder` bean. There is no `AccountService` in auth any more: the service is `SignUpService`. *v9 note:* auth slice 02 adds `V4__create_user_account.sql` and `V5__create_confirmation_token.sql` on the PR #13 branch (A20).
 - **OD2** (confirmation UX; **closed in v5**) The user chose OD6 option B, so confirmation needs no password. The confirm link opens a page that shows the address and the attempt time and has a `Confirm my email` button (a POST with CSRF). Opening the link alone never confirms (D11, A6). This is one of the A16 mitigations, and it also stops mail scanners that prefetch links from confirming. The user can still ask for confirm-on-open, at the cost of losing that mitigation.
 - **OD3** (repeat sign-up; **closed**, decided by D2, D9, D11, D12 and D14) A repeat sign-up for a pending address stores a new, independent attempt and sends that attempt's own link. For a verified account it sends the D14 email. No error is ever shown, and earlier attempts never change (A14).
-- **OD4** (slicing) The user suggested 4 slices. This roadmap now uses 9 (the v4 scope adds request rows, the flood limit, idempotency, the three email kinds and retention). Planner default: 9 (OD7 closed without a reset slice), because each suggested slice exceeds 12 tasks once RED tasks are counted.
+- **OD4** (slicing) The user suggested 4 slices. This roadmap now uses 9 (the v4 scope adds request rows, the flood limit, idempotency, the three email kinds and retention). Planner default: 9 (OD7 closed without a reset slice), because each suggested slice exceeds 12 tasks once RED tasks are counted. v9: the order changed (login moved from 08 to 03), and slices 01-06 ship in one PR (A19). v10: still 9 slices; the purge moves to 07 and the `Sign up` link gets its own slice 08, both inside PR #13; resend becomes 09.
 - **OD5** does not exist; the numbering skipped it in v4.
 - **OD6** (pre-account takeover; **closed 2026-12-03: the user chose option B**, see D11 and the accepted risk A16). The v4 text is kept below for the record.
 
@@ -339,7 +361,7 @@ What ships across the series:
 - **OD7** (password reset; **closed 2026-12-03 (v6): the user chose option B, login link only**).
   - There is no password-reset slice in this series; the proposed slice 10 is removed.
   - The D14 email is `Someone tried to sign up with your email; click here to log in.`, with a single link to `/login`. The user approved dropping "or reset your password".
-  - Slice 05 is unblocked.
+  - Slice 06 is unblocked.
   - Password reset is named as a likely follow-up outside this series (A16, Out of scope).
 
   The v5 text is kept below for the record.
@@ -355,41 +377,56 @@ What ships across the series:
   - **B Link only to the login page until a reset feature exists.** No new slice. The D14 email would have to drop "or reset your password", because promising a feature that does not exist is misleading. That changes the user's wording, so the user must approve the new text, for example `Someone tried to sign up with your email; click here to log in.`.
 
   **What works for both options, and is the plan until the user decides:**
-  - the D14 email has one link, `<app.public-base-url>/login`, and that page exists from slice 08;
+  - the D14 email has one link, `<app.public-base-url>/login`, and that page exists from slice 03;
   - under A, slice 10 adds `Forgot your password?` on the login page, so the email's wording becomes true without changing the email;
-  - slice 05 builds the email text from one constant, so B is a one-line text change.
+  - slice 06 builds the email text from one constant, so B is a one-line text change.
 
-  Slice 05 is planned only after the answer.
+  Slice 06 is planned only after the answer.
+
+- **OD8** (when the `Sign up` link appears; **closed 2026-12-03 (v10): the user chose option B, "add purge to PR #13"**). The purge becomes slice 07 inside PR #13, and the header shows `Sign up` once email works, in slice 08 at the end of the PR (A9, A13, A19).
+  - **Planner choice (v10): the link gets its own small slice 08** instead of riding in the purge slice. Reasons:
+    - The purge is a backend job of about 7 tasks. The link changes templates, adds the signed-in redirects, and must change two existing guard tests in explicit tasks (slice 01 `SignUpSecurityTest.signUpShouldNotBeLinkedFromTheShop`, slice 03 `headerAndLoginPageShouldNeverLinkToSignUp`). Together they would be about 12 tasks mixing two unrelated reviews.
+    - A separate slice makes "the link only after the purge" a visible, separately revertable commit: if 07 slips, 08 does not ship.
+    - Slice 08 stays small (about 5 tasks).
+
+  The v9 text is kept below for the record. Email works at the end of PR #13, but the purge (A13) is slice 08, after the PR. The options:
+  - **A (recommended) Keep `/signup` unlinked until slice 09, after the purge.**
+    - PR #13 still proves the full path: the user types `/signup`, and the README says so.
+    - Nothing invites real sign-ups whose personal data (emails, hashes, request rows) nothing deletes yet.
+  - **B Pull the purge into PR #13** as a slice 07 of about 7 tasks, and show `Sign up` in the header at the end of the PR. PR #13 grows by one slice.
+  - **C Show `Sign up` in slice 06 without the purge.** Not recommended: rows accumulate in `prod` until slice 08 ships.
+
+  The enumeration rules (D12, D13) are the same under all three options, because the link changes only who finds the page.
 
 ## Slices
 | # | PRP | Ships (what a user or test can check) | Scope | ~Tasks | Depends on | Status | PR |
 |---|---|---|---|---|---|---|---|
-| 01 | `PRPs/auth-01-account-signup.md` | `GET/POST /signup` (URL only) stores one pending registration per attempt: normalised ASCII email, `{bcrypt}` hash, `created_at`, `expires_at` (+7 days). No `user_account`. Identical response for every address: `302` to `/signup/check-email`, which shows only `If this email is eligible, we've sent a verification link.` (D13). No "already in use" error (D12). A repeat attempt is independent and never changes an earlier one. Validation messages; the password is never echoed or logged. CSRF 403. No link to `/signup` anywhere | V3 `pending_registration`, `AccountRules`, `LengthLimitedPasswordEncoder` + `PasswordEncoder` bean, `PendingRegistration` + repository, `SignUpService.signUp`, `SignUpForm`, `AccountController`, two templates, `.account-form` CSS | 12 | - | draft | |
-| 02 | `PRPs/auth-02-confirm-account.md` | `GET /signup/confirm?token=` shows the address, the attempt time and a `Confirm my email` button, and changes nothing. `POST /signup/confirm` (CSRF) creates `user_account` from the token's attempt, once (A6, D11). An address that already has an account gets the same `/signup/confirmed` page and nothing changes. Tokens are per attempt, hashed, last 24 h (never beyond the attempt) and are single use (conditional update). After the confirm transaction returns, the address's attempts and tokens are deleted in a separate `TransactionTemplate` call. This is best effort: a failure is logged by pending ids only and never changes the redirect, with an AC using a failing delete stub. The A13 purge is the backstop. A lock failure retries the confirm once from outside the template; a second one shows the generic error page, with tests stubbing one and two failures (A6). Invalid, expired or used tokens show "This link is invalid or has expired.". The Hibernate SQL error logger is off, with proof. `Referrer-Policy: no-referrer` | V4 `user_account` (`id`, `email` unique, `password_hash`, `created_at`), V5 `confirmation_token` (`pending_registration_id` FK `ON DELETE CASCADE`, `email`, `token_hash` unique, `created_at`, `expires_at`, `used_at`, `invalidated_at`), `UserAccount` + repository, `ConfirmationTokenService.issueFor(attemptId)` / `confirm(token)`, the account insert via `JdbcTemplate` with `DuplicateKeyException` mapped to "already exists" and one retry on a lock failure (A6; not through the `EntityManager`, not `WHERE NOT EXISTS`), controller routes, templates, and an explicit task that updates or removes slice 01's `PendingRegistrationSchemaTest.noUserAccountTableShouldExist` (V4 creates the table) | ~12 | 01 | planned | |
-| 03 | `PRPs/auth-03-email-requests-flood-limit.md` | Sign-up claims the per-address slot (60 s, 5 per UTC day, A11) by HMAC key (A12). On success it stores the attempt plus an `email_request` row (`SIGN_UP`, with the attempt's id) in one transaction. A throttled request stores nothing and gets the identical response (bcrypt still computed). The claim commits in its own `READ_COMMITTED` transaction before the store transaction; lock failures mean throttled, and a claimed slot is not refunded (A11). No dispatch yet | V6 `email_request` + `email_send_limit`, `EmailKeyHasher`, `EmailSendLimiter.tryClaim(normalisedEmail)` (`TransactionTemplate` `REQUIRES_NEW` + `READ_COMMITTED`, `JdbcTemplate` seed `INSERT` then conditional `UPDATE`; MySQL locking argued in the PRP, not testable on H2; a test proves the claim runs at `READ_COMMITTED`; seed-first or UPDATE-first chosen and justified by the planner, A11), `EmailRequest` + repository, the `SignUpService` change, properties | ~11 | 02 | planned | |
-| 04 | `PRPs/auth-04-kafka-dispatch.md` | After commit and off the request thread (A4), `{"eventId"}` goes to topic `auth.email-requested` (key = event id). The idempotent producer uses `acks=all`. `@KafkaListener` (group `ecommerce-auth-mail`) claims the row (`sent_at`), skips redeliveries, decides the D9 kind and issues tokens for link kinds; no email yet. The in-process transport is the default; `prod` is Kafka (A10, with a test). An embedded-broker round trip and a redelivery test exist. Compose with Kafka (KRaft) | `spring-boot-starter-kafka` + `spring-boot-starter-kafka-test` (Boot BOM: spring-kafka 4.1.2, kafka 4.2.2), publisher (Kafka and in-process, conditional), after-commit executor hand-off, listener and topic beans (conditional), `EmailRequestHandler`, error handler (bounded retries), prod properties + test, `docker-compose.yml` | ~12 | 03 | planned | |
-| 05 | `PRPs/auth-05-email-delivery.md` | The handler sends the D9 emails: (1) the per-attempt confirmation link, with the attempt time and the A16 "ignore this email" line; (2) the D14 verified-account email `Someone tried to sign up with your email; click here to log in.` (no token, single link to `/login`; a test proves the account row is unchanged); (3) "no account", used from 06. `SmtpMailGateway` (`app.mail.sender=smtp`, `prod` with `SMTP_*` env vars). The default `LoggingMailGateway` logs only the request id and the email kind, and keeps nothing. Test-only `RecordingMailGateway` (`@TestConfiguration`). The claim is released on send failure (A7). Compose adds Mailpit; the README documents the Kafka + SMTP local run | `spring-boot-starter-mail` (Boot BOM, angus-mail 2.0.5), `MailGateway`, the two gateways, the three email texts with links from `app.public-base-url`, prod properties, compose Mailpit, README | ~11 | 04 | planned | |
-| 06 | `PRPs/auth-06-resend.md` | `GET/POST /signup/resend` (URL only): the same claim and request path (`RESEND`) and the identical D13 response for every address (`302` to `/signup/check-email`). The consumer sends one of three emails: a new link for the newest live attempt (pending, A17), the D14 email (verified), or "no account, sign up here" (unknown). `/signup/check-email` and the invalid-link page link to resend | resend form and controller, the `SignUpService` (or `EmailRequestService`) resend method, handler branches, templates | ~8 | 05 | planned | |
-| 07 | `PRPs/auth-07-retention-purge.md` | An hourly purge deletes per A13, tested with a fixed `Clock` for each table and boundary | `AuthDataPurgeJob` (`@Scheduled`, cron property), the scheduling config, repository delete queries, tests | ~7 | 06 | planned | |
-| 08 | `PRPs/auth-08-login-logout.md` | `GET/POST /login` (form login, `email` + `password`): the session id changes, and the cart and `PlacedOrders` are kept. A wrong password, an unknown email or a **pending** email all give `Invalid email or password.`. The login page shows everyone "Didn't get the confirmation email? Send it again" -> `/signup/resend`. Nothing is stored in the session on failure. `POST /logout` (CSRF) -> new session, cart copied, `PlacedOrders` dropped (D6); `GET /logout` -> 404 | `AccountUserDetailsService`, `SecurityConfig` form login and logout (the `InMemoryUserDetailsManager` is removed, with an explicit task that updates `EcommerceApplicationTests.shouldNotGenerateDefaultSecurityPassword`), a redirect-only failure handler, `CartPreservingLogoutSuccessHandler`, `account/login.html` | ~11 | 07 | planned | |
-| 09 | `PRPs/auth-09-login-state-header.md` | The header shows `Log in` / `Sign up` when anonymous, and `Signed in as <email>` + `Log out` when signed in, also on error pages. Signed-in visits to `/login` and `/signup` redirect to `/products`. README and the `SecurityConfig` javadoc describe accounts | `GlobalModelAdvice` / `GlobalExceptionHandler` `currentUserEmail` (A5), `fragments/layout.html`, CSS, redirects, README | ~10 | 08 | planned | |
+| 01 | `PRPs/auth-01-account-signup.md` | `GET/POST /signup` (URL only) stores one pending registration per attempt: normalised ASCII email, `{bcrypt}` hash, `created_at`, `expires_at` (+7 days). No `user_account`. Identical response for every address: `302` to `/signup/check-email`, which shows only `If this email is eligible, we've sent a verification link.` (D13). No "already in use" error (D12). A repeat attempt is independent and never changes an earlier one. Validation messages; the password is never echoed or logged. CSRF 403. No link to `/signup` anywhere | V3 `pending_registration`, `AccountRules`, `LengthLimitedPasswordEncoder` + `PasswordEncoder` bean, `PendingRegistration` + repository, `SignUpService.signUp`, `SignUpForm`, `AccountController`, two templates, `.account-form` CSS | 12 | - | done | #13 |
+| 02 | `PRPs/auth-02-confirm-account.md` | `GET /signup/confirm?token=` shows the address, the attempt time and a `Confirm my email` button, and changes nothing. `POST /signup/confirm` (CSRF) creates `user_account` from the token's attempt, once (A6, D11). An address that already has an account gets the same `/signup/confirmed` page, and nothing changes. Tokens are per attempt, stored hashed, last 24 h (never beyond the attempt), are single use, and are issued by tests in this slice. Cleanup after confirming is best effort (A6). One retry on a lock failure; a second one shows the generic error page. Invalid, expired or used tokens show "This link is invalid or has expired.". The Hibernate SQL error logger is off, with proof. `Referrer-Policy: no-referrer` | V4 `user_account`, V5 `confirmation_token` (`pending_registration_id` FK `ON DELETE CASCADE`, `token_hash` unique), `UserAccount` + repository, `TokenCodec`, `ConfirmationStore` (JDBC), `PendingRegistrationCleanup`, `ConfirmAccountService`, `ConfirmController`, three templates, the lock-failure handler, removal of slice 01's `noUserAccountTableShouldExist`. The second-lock-failure handler is local to `ConfirmController` (A6, v10) | 12 | 01 | draft | #13 (A19) |
+| 03 | `PRPs/auth-03-login-logout.md` | `GET/POST /login` (form login, `email` + `password`) on the HTTP session: the session id changes, and the cart and `PlacedOrders` are kept. An unknown, **pending** or wrong-password login gives the same redirect and `Invalid email or password.`, with one bcrypt comparison each. No redirect target from request parameters, and no saved requests. `POST /logout` (CSRF) starts a new session, keeps the cart and drops `PlacedOrders` (D6); `GET /logout` gives 404. The header shows `Log in`, or `Signed in as <email>` with a `Log out` button, also on the 404 page. No sign-up link yet; it comes at the end of PR #13 in slice 08 (A9) | `AccountUserDetailsService`, `SecurityConfig` form login and logout (`InMemoryUserDetailsManager` removed; `EcommerceApplicationTests` updated in an explicit task), a redirect-only failure handler, `CartPreservingLogoutHandler`, `LoginController`, `CurrentUser`, `account/login.html`, the header control, a login link on the confirmed page | 8 | 02 | draft | #13 (A19) |
+| 04 | `PRPs/auth-04-email-requests-flood-limit.md` | Sign-up claims the per-address slot (60 s, 5 per UTC day, A11) by HMAC key (A12). On success it stores the attempt plus an `email_request` row (`SIGN_UP`, with the attempt's id) in one transaction. A throttled request stores nothing and gets the identical response (bcrypt still computed). The claim commits in its own `READ_COMMITTED` transaction before the store transaction. Lock failures mean throttled, and a claimed slot is not refunded (A11). No dispatch yet | V6 `email_request` + `email_send_limit`, `EmailKeyHasher`, `EmailSendLimiter.tryClaim(normalisedEmail)`: `TransactionTemplate` with `REQUIRES_NEW` + `READ_COMMITTED`, `JdbcTemplate`, seed-first or UPDATE-first chosen and justified by the planner. The MySQL locking is argued in the PRP, and a test proves the claim runs at `READ_COMMITTED` (A11). Also `EmailRequest` + repository, the `SignUpService` change, properties | ~11 | 03 | planned | #13 (A19) |
+| 05 | `PRPs/auth-05-kafka-dispatch.md` | After commit and off the request thread (A4), `{"eventId"}` goes to topic `auth.email-requested` (key = event id). The idempotent producer uses `acks=all`. `@KafkaListener` (group `ecommerce-auth-mail`) claims the row (`sent_at`), skips redeliveries, decides the D9 kind and issues tokens for link kinds; no email yet. The in-process transport is the default; `prod` is Kafka (A10, with a test). An embedded-broker round trip and a redelivery test exist. Compose with Kafka (KRaft) | `spring-boot-starter-kafka` + `spring-boot-starter-kafka-test` (Boot BOM: spring-kafka 4.1.2, kafka 4.2.2), the publisher (Kafka and in-process, conditional), the after-commit executor hand-off, listener and topic beans (conditional), `EmailRequestHandler` (D9 precedence, `ConfirmationStore.issueFor` from 02), an error handler (bounded retries), prod properties + test, `docker-compose.yml` | ~12 | 04 | planned | #13 (A19) |
+| 06 | `PRPs/auth-06-email-delivery.md` | The handler sends the D9 emails. `SmtpMailGateway` (`app.mail.sender=smtp`, `prod` with `SMTP_*` env vars). The default `LoggingMailGateway` logs only the request id and the email kind, and keeps nothing. A test-only `RecordingMailGateway` (`@TestConfiguration`). The claim is released on send failure (A7). Compose adds Mailpit, and the README documents the Kafka + SMTP local run and the full real-user path. The emails: (1) the per-attempt confirmation link, with the attempt time and the A16 "ignore this email" line; (2) the D14 email `Someone tried to sign up with your email; click here to log in.` (no token, a single link to `/login`; a test proves the account row is unchanged); (3) "no account", used from 09 | `spring-boot-starter-mail` (Boot BOM, angus-mail 2.0.5), `MailGateway`, the two gateways, the email texts with links from `app.public-base-url`, prod properties, compose Mailpit, README | ~11 | 05 | planned | #13 (A19) |
+| 07 | `PRPs/auth-07-retention-purge.md` | An hourly purge deletes per A13, tested with a fixed `Clock` for each table and boundary. It runs inside PR #13, before any entry point is linked (OD8 closed, A9) | `AuthDataPurgeJob` (`@Scheduled`, cron property), the scheduling config, delete queries, tests; V7 only if an index is needed (A20) | ~7 | 06 | planned | #13 (A19) |
+| 08 | `PRPs/auth-08-signup-link.md` | The header shows `Sign up` to guests only (not when signed in), and the login page links to sign-up. Signed-in visits to `/login` and `/signup` redirect to `/products`. The enumeration rules are unchanged (D12, D13). README and the `SecurityConfig` javadoc describe accounts. PR #13 merges after this slice | `fragments/layout.html`, `account/login.html`, the redirects, explicit changes to the two hidden-entry guard tests (slice 01 `SignUpSecurityTest.signUpShouldNotBeLinkedFromTheShop`, slice 03 `HeaderAccountControlTest.headerAndLoginPageShouldNeverLinkToSignUp`), README | ~5 | 07 | planned | #13 (A19) |
+| 09 | `PRPs/auth-09-resend.md` | `GET/POST /signup/resend`: the same claim and request path (`RESEND`) and the identical D13 response for every address (`302` to `/signup/check-email`). The consumer sends one of three emails: a new link for the newest live attempt (pending, A17), the D14 email (verified), or "no account, sign up here" (unknown). `/signup/check-email`, the invalid-link page and the login page (`Didn't get the email? Send it again`) link to resend. A blocking-publisher AC (A4) | the resend form and controller, the resend service method, handler branches, templates | ~9 | 08 (PR #13 merged) | planned | (after #13) |
 
 Status: `planned` -> `draft` -> `approved` -> `in-progress` -> `done` -> `merged` (or `dropped`).
 
 ### Notes for the slice planners
-- Plan each slice against `main` after the previous slice has merged, and re-verify every `path:line`.
+- Plan each slice against the current head of its branch: `feature/auth-01-account-signup` for 02-08 (A19), and `main` after PR #13 has merged for 09. Re-verify every `path:line`; anchors that an earlier, not-yet-built slice changes are content-anchored and re-verified before approval (A19).
 - Pin every new dependency through the Boot 4.1.2 BOM; managed versions were checked on 2026-12-02 (`spring-kafka` 4.1.2, `kafka` 4.2.2, `angus-mail` 2.0.5, `spring-security` 7.1.2). Starters available in the BOM: `spring-boot-starter-kafka`, `spring-boot-starter-kafka-test`, `spring-boot-starter-mail`, `spring-boot-starter-mail-test`. Each needs a D/A entry.
-- Pin the Docker images to exact tags checked on Docker Hub: `apache/kafka` in slice 04, `axllent/mailpit` in slice 05. Never use `latest`.
-- Slice 04: make every Kafka bean conditional on `app.events.transport=kafka`. The default mode must start without a broker and without connection warnings.
+- Pin the Docker images to exact tags checked on Docker Hub: `apache/kafka` in slice 05, `axllent/mailpit` in slice 06. Never use `latest`.
+- Slice 05: make every Kafka bean conditional on `app.events.transport=kafka`. The default mode must start without a broker and without connection warnings.
 
 ## Gotchas known now
-- **No "enabled" mapping is needed any more (v4).** Every `user_account` row is confirmed, so slice 08 keeps `isEnabled()` true and adds no confirmation check. A pending address has no `UserDetails`: `retrieveUser` throws `UsernameNotFoundException`, which `hideUserNotFoundExceptions` (default `true`) turns into `BadCredentialsException`, the same message as a wrong password. The earlier gotcha still describes how the provider works (checked with `javap` on `spring-security-core-7.1.2`: `DefaultPreAuthenticationChecks` runs `isEnabled()` before the password check), but nothing in this series depends on it any more. Do not reintroduce an "unconfirmed" flag on `user_account`.
+- **No "enabled" mapping is needed any more (v4).** Every `user_account` row is confirmed, so slice 03 keeps `isEnabled()` true and adds no confirmation check. A pending address has no `UserDetails`: `retrieveUser` throws `UsernameNotFoundException`, which `hideUserNotFoundExceptions` (default `true`) turns into `BadCredentialsException`, the same message as a wrong password. The earlier gotcha still describes how the provider works (checked with `javap` on `spring-security-core-7.1.2`: `DefaultPreAuthenticationChecks` runs `isEnabled()` before the password check), but nothing in this series depends on it any more. Do not reintroduce an "unconfirmed" flag on `user_account`.
 - **MySQL UPDATE assignment order.** MySQL evaluates single-table `SET` assignments left to right, using values already updated; H2 uses the old values. A11 orders `day_count` before `window_day`, so both databases compute the same result. Keep that order.
 - **bcrypt and 72 bytes.** `DelegatingPasswordEncoder.matches` compares only the first 72 bytes, and `encode` throws above 72 bytes. `LengthLimitedPasswordEncoder` guards `matches` (slice 01).
 - **Hibernate SQL error logger.** It logs the database message of a failed statement at WARN, and for a unique-key violation that message contains the email. The logger is `org.hibernate.orm.jdbc.error` (`SQLExceptionLogging`, hibernate-core 7.4.13). Slice 02 turns it off when `user_account` and its unique email key arrive, and proves the need with a failing log assertion first. Slice 01 has no unique email key.
 - **The token is in the URL** (slice 02). No third-party resources, `Referrer-Policy: no-referrer`, and never written to logs, exception messages, flash attributes or the session.
 - The `prod` session cookie is `Secure` (`src/main/resources/application-prod.properties:5`), so login in `prod` needs HTTPS.
-- `SimpleUrlAuthenticationFailureHandler` stores the exception in the session, and since Spring Security 6.5 it can carry the credentials. Slice 08 uses a redirect-only failure handler.
+- `SimpleUrlAuthenticationFailureHandler` stores the exception in the session, and since Spring Security 6.5 it can carry the credentials. Slice 03 uses a redirect-only failure handler.
 
 ## Out of scope for the whole series
 - Checkout requiring login, orders linked to accounts, order history (A8).
@@ -466,3 +503,17 @@ Status: `planned` -> `draft` -> `approved` -> `in-progress` -> `done` -> `merged
   - **R2.** "Best effort right after commit (A6); the A13 purge is the backstop" is added to the Goal (item 2), D4, D11, the A13 table and A14. D11 now says other tokens "can no longer create or change an account".
   - **R3, A6.** The confirm retry re-runs the `TransactionTemplate` from a non-transactional method. A second lock failure shows the generic error page through `GlobalExceptionHandler`, and nothing logged contains the token or the email. The slice 02 tests stub one and two lock failures.
   - **R4, A6 and row 02.** The cleanup is a separate `TransactionTemplate` call after the confirm returns (or `REQUIRES_NEW` from `afterCommit`). Its exception is caught, logged by pending ids only, and never changes the redirect to `/signup/confirmed`. Slice 02 gets an AC with a failing delete stub.
+- 2026-12-03 (v9, user scope change after slice 01 was done, with PR #13 green at `2ae9097`): status stays `draft`; OD1's decision is unchanged, with a factual V4/V5 note.
+  - **New order.** 01 sign-up (done), 02 confirm, 03 login and logout (was 08), 04 flood limit (was 03), 05 Kafka (was 04), 06 email (was 05), 07 resend (was 06), 08 purge (was 07), 09 entry links (was the header slice; the header control itself moved into 03). Every slice reference above the Log was renumbered, along with A1, the A9 interim states, the table, the planner notes and the Gotchas; the Log keeps the old numbers.
+  - **The order 02, 03, 04, 05, 06 has no dependency problem.** Login needs only `user_account` (02). The flood limit (04) still lands before the first dispatch (05), and login sends no email. A9 states the honest interim state: after 03, no real user can obtain a confirmation link until 06, so login is usable only in tests.
+  - **New A19 (user decision).** Slices 01-06 ship in PR #13 on `feature/auth-01-account-signup`. This overrides D7's one-slice-per-PR rule for this series. 07-09 get their own PRs after #13.
+  - **New A20.** The Flyway plan: V4 `user_account` and V5 `confirmation_token` (02), V6 request and limit tables (04).
+  - **Demo account dropped.** The user first asked for a dev-only, pre-confirmed demo account so that login could be tried before email existed. The user then widened PR #13 to include email (slice 06), so the real path exists in the same PR and the demo account was dropped before it was planned. The user may ask for it back.
+  - **New OD8.** When the `Sign up` link appears. The recommendation is to keep it hidden until after the purge (slice 09); PR #13 proves the path by URL.
+  - Slice 02 (`PRPs/auth-02-confirm-account.md`) and slice 03 (`PRPs/auth-03-login-logout.md`) are written as drafts. 04-06 are drafted after 02 and 03 are approved.
+- 2026-12-03 (v10, review round 1 of roadmap v9 and slices 02-03, NEEDS_CHANGES, plus the user's OD8 answer): status stays `draft`; OD1 is unchanged.
+  - **OD8 closed with option B (user decision): the purge joins PR #13.** New order: 07 purge (was 08), 08 `Sign up` link (the visible-link part of the old 09), both inside PR #13; 09 resend (was 07) follows in its own PR and also brings the login page's resend link. The planner put the link in its own small slice 08 rather than in the purge slice; the reasons are under OD8. A9 (interim states), A13 (now slice 07, "no sign-up or resend entry point", review RM2), A19 (slices 01-08, merge after 08), A20, A1, A7, A17, D13, OD4, the Goal and the slices table are updated. Every slice number above the Log was re-checked after the renumbering (review RM1): A7 now says "no entry point is linked before slice 08" and "once 06 is live", and A10 says "Kafka dispatch (05) lands before email delivery (06)".
+  - **R2-1, A6.** The second-lock-failure handler moves from `GlobalExceptionHandler` into `ConfirmController` as a controller-local `@ExceptionHandler`, so checkout's `PESSIMISTIC_WRITE` lock failures keep their current handling. It logs one safe line (`Confirmation failed after retry` plus the exception class name, never the message).
+  - **R3-2/RM3, A19.** `base_commit` is always a real full SHA: `2ae90978b5112ef9a1b8e083110bac0b57f3bca8` for 02 and 03. Anchors changed by an unbuilt earlier slice are content-anchored and re-verified on the post-slice head before approval.
+  - D4's `ClockConfig` reference is corrected to `:12-15` (pre-existing finding).
+  - Slice 02 is revised to v2 and slice 03 to v2. Slices 04-08 get roadmap rows only; their PRPs are drafted after 02 and 03 are approved.
