@@ -2,7 +2,7 @@
 name: auth-01-account-signup
 title: Sign-up page and pending registrations - no account before confirmation, bcrypt hashes, no account enumeration
 type: feature
-status: in-progress
+status: done
 target: fullstack
 base_branch: main
 base_commit: 3a5cc11ad33bd221e7cff5718eb85e5a89368d4c
@@ -1176,3 +1176,7 @@ There are no compile errors and no context failures, because the property exists
 - 2026-12-03 QA (job B, qa-tester): AC1-AC13 MET, AC14 MANUAL (PR not opened; push awaits user approval). Running app (H2): POST /signup 302 -> /signup/check-email for a new and a repeat (differently cased) email, pages byte-identical; invalid input shows both messages, keeps the email, empty password; POST without CSRF 403; no /signup link on /products or /cart; console shows 'Pending registration <n> stored' and no email or password. 375 px layout checked in CSS only (no browser tool) - confirm by eye.
 - 2026-12-03 Code review (prp-reviewer, Mode 2) on origin/main...e2dfea6: VERDICT PASS, no blocker or major; clean verify re-run 291 tests, 0 Checkstyle, 0 SpotBugs. Minor/nit findings left open: R1 AccountController.java:48-50 rejectedValue of a bad password stays in the BindingResult model (never rendered); R2 duplicate countOccurrences/count helper in AccountControllerTest and SignUpSecurityTest (Sonar duplication gate); R3-R4, R6 nits; R5 is OD1.
 - 2026-12-03 Review fixes: R1 - AccountController now replaces the model's BindingResult with a copy whose password FieldErrors have rejectedValue null (new test invalidPasswordShouldLeaveNoRawPasswordInTheModel, 3 cases, RED 3/3 before the fix: 'rejected value [Zq9#x12]' in the model); R2 - duplicate count helpers replaced by Spring StringUtils.countOccurrencesOf in AccountControllerTest and SignUpSecurityTest. Full verify: 294 tests, 0 failures, 0 Checkstyle, BugInstance size is 0; account log check prints nothing.
+- 2026-12-03 Review-fix commit 259f925 pushed; draft PR #13 opened (https://github.com/aplintell/ecommerce-app/pull/13) into main.
+- 2026-12-03 AC14 CI (gh pr checks 13): Build and test (JDK 21) pass, Checkstyle pass, SpotBugs pass, Tests and coverage pass, SonarQube Cloud analysis pass, SonarCloud Code Analysis pass.
+- 2026-12-03 AC14 Sonar (read-only API, PR 13): quality gate status OK (new_coverage 99.3 vs 80, new_duplicated_lines_density 0.0 vs 3, new_security_hotspots_reviewed 100, all three ratings 1); open issues total=0; hotspots TO_REVIEW total=0.
+- 2026-12-03 All ACs MET except the 375 px phone layout, verified in CSS only (no browser tool): MANUAL, to be confirmed by eye. Review PASS. status: in-progress -> done.
