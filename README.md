@@ -7,10 +7,14 @@ session-based cart and check out with a credit card. Payments go through a plugg
 the default is an in-process fake sandbox gateway, so the app runs end to end without external accounts.
 Card numbers and CVVs are never stored or logged: an order keeps only the card brand and last 4 digits.
 
+Shoppers with an account can log in. The password is checked first, then a one-time link sent by email
+finishes the login. See [Login](#login).
+
 ## Stack
 
 - Java 21, Spring Boot 4.1 (Spring MVC, Thymeleaf, Spring Data JPA / Hibernate 7, Bean Validation,
-  Spring Security for CSRF and headers only)
+  Spring Security for login, CSRF and headers)
+- Kafka and SMTP for the login confirmation email
 - Flyway migrations (`src/main/resources/db/migration`)
 - H2 in-memory database (default profile and tests), MySQL 8 (`prod` profile)
 - Maven via the wrapper only (`mvnw` / `mvnw.cmd`); no global Maven install is needed
@@ -26,20 +30,68 @@ PowerShell: `$env:JAVA_HOME="C:\Program Files\Java\jdk-21"`, Git Bash: `export J
 ```
 
 Open http://localhost:8080. The app uses an in-memory H2 database (MySQL mode); Flyway creates the schema
-and seeds 4 categories and 20 products on every start. Data is lost when the app stops.
+and seeds 4 categories, 20 products and the demo accounts on every start. Data is lost when the app stops.
+Logging in also needs Kafka and a mail server, see [Login](#login). Everything else works without them.
+
+## Login
+
+The default profile has two demo accounts. The `prod` profile does not create them.
+
+| Email                  | Password          | Note                       |
+|------------------------|-------------------|----------------------------|
+| `demo@example.com`     | `demo-password-1` | Can log in                 |
+| `disabled@example.com` | `demo-password-1` | Disabled, login is refused |
+
+Log in at http://localhost:8080/login. The app then sends an email with a link. Open the link and press
+"Confirm login". The link works once and expires after 15 minutes.
+
+### Kafka and Mailpit for development
+
+An app started with `spring-boot:run` expects Kafka on `localhost:9092` and SMTP on `localhost:1025`.
+Docker provides both:
+
+```bash
+docker compose up -d kafka mailpit
+./mvnw spring-boot:run
+```
+
+Mailpit catches all outgoing email. Read it at http://localhost:8025.
+
+Without Kafka the app starts more slowly and logs connection warnings. Logging in then shows an error.
+
+### The whole stack in Docker
+
+The image copies the jar built on the host, so build the jar first.
+
+```bash
+./mvnw -DskipTests package
+docker compose up -d --build
+```
+
+The app is on http://localhost:8080 and Mailpit on http://localhost:8025. Stop it with
+`docker compose down -v`. All ports are bound to `127.0.0.1`. This stack is for development and tests,
+not for production.
 
 ## Run (prod profile, MySQL 8)
 
-The `prod` profile reads the datasource from environment variables:
+The `prod` profile reads these environment variables:
 
-| Variable      | Example                              |
-|---------------|--------------------------------------|
-| `DB_URL`      | `jdbc:mysql://localhost:3306/shop`   |
-| `DB_USERNAME` | `shop`                               |
-| `DB_PASSWORD` | (secret, never commit it)            |
+| Variable                  | Example                            |
+|---------------------------|------------------------------------|
+| `DB_URL`                  | `jdbc:mysql://localhost:3306/shop` |
+| `DB_USERNAME`             | `shop`                             |
+| `DB_PASSWORD`             | (secret, never commit it)          |
+| `KAFKA_BOOTSTRAP_SERVERS` | `kafka.internal:9092`              |
+| `MAIL_HOST`               | `smtp.internal`                    |
+| `MAIL_PORT`               | `25`                               |
+| `APP_BASE_URL`            | `https://shop.example.com`         |
+
+`APP_BASE_URL` is the public address of the app. Login links are built from it.
+`prod` has no demo accounts and there is no registration. The catalog (`V2__seed_catalog`) is still seeded.
 
 ```powershell
 $env:DB_URL="jdbc:mysql://localhost:3306/shop"; $env:DB_USERNAME="..."; $env:DB_PASSWORD="..."
+$env:KAFKA_BOOTSTRAP_SERVERS="..."; $env:MAIL_HOST="..."; $env:MAIL_PORT="..."; $env:APP_BASE_URL="..."
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=prod"
 ```
 
@@ -51,9 +103,9 @@ The `prod` profile also enables the Thymeleaf template cache and marks the sessi
 MySQL is not covered by the automated tests. To verify:
 
 1. Create an empty database, e.g. `CREATE DATABASE shop CHARACTER SET utf8mb4;`, and a user with DDL/DML rights on it.
-2. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` and start the app with the `prod` profile as shown above.
-3. Check the log: Flyway applies `V1__create_schema` and `V2__seed_catalog`, and the app starts
-   (Hibernate `ddl-auto=validate` passes).
+2. Set the variables above and start the app with the `prod` profile as shown above.
+3. Check the log: Flyway applies `V1__create_schema`, `V2__seed_catalog` and `V3__create_auth_tables`,
+   and the app starts (Hibernate `ddl-auto=validate` passes).
 4. Open http://localhost:8080/products and confirm the seeded catalog loads; optionally place a test order.
 
 If `validate` reports a type mismatch, fix the column definition (in a new migration) or the entity
@@ -77,8 +129,18 @@ number are allowed. Any other Luhn-valid, non-expired number is approved.
 ./mvnw clean verify          # macOS / Linux
 ```
 
+`clean verify` needs a running Docker daemon: the login integration tests start Kafka and Mailpit with
+Testcontainers.
+
+The system test starts the whole stack with `docker compose`, drives the login flow over HTTP and removes
+the stack again. Stop any app or container that uses ports 8080, 8025, 1025 or 9092 first.
+
+```bash
+sh scripts/system-test.sh
+```
+
 Tests run against H2. `src/test/resources/config/application.properties` gives each Spring test context
-its own in-memory database; it only overrides the datasource URL, so the main configuration still applies.
+its own in-memory database and keeps the Kafka listener off. The rest of the main configuration still applies.
 
 ## Profiles and configuration
 
@@ -86,10 +148,14 @@ its own in-memory database; it only overrides the datasource URL, so the main co
 |------------------------|---------|-------------------------------------------------|
 | `app.payment.gateway`  | `fake`  | Which `PaymentGateway` implementation is active |
 | `app.currency`         | `USD`   | Currency sent to the gateway and stored on orders |
+| `app.auth.base-url`    | `http://localhost:8080` | Address used in login links |
+| `app.auth.token-ttl`   | `PT15M` | How long a login link is valid |
+| `app.auth.mail-from`   | `no-reply@shop.example` | Sender of the login email |
+| `app.kafka.topics.login-confirmation` | `auth.login-confirmation` | Topic for login confirmation events |
 
-Security notes: all pages are public (no accounts), CSRF protection is on for every POST, the H2 console is
-not enabled, and request-detail or SQL bind-parameter logging must not be turned on because it could log
-card data.
+Security notes: only `/account` needs a login, all other pages are public. CSRF protection is on for every
+POST, the H2 console is not enabled, and request-detail or SQL bind-parameter logging must not be turned on
+because it could log card data.
 
 ## Plugging in a real payment gateway
 

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Confirm login')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main class="container">
+    <h1>Confirm login</h1>
+    <p>Press the button to finish logging in.</p>
+    <form th:action="@{/login/confirm}" method="post">
+        <input type="hidden" name="token" th:value="${token}">
+        <button type="submit" class="button primary">Confirm login</button>
+    </form>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -18,6 +18,11 @@
             <button type="submit">Search</button>
         </form>
         <a class="cart-link" th:href="@{/cart}" th:text="'Cart (' + ${cartItemCount ?: 0} + ')'">Cart (0)</a>
+        <a th:if="${currentUser == null}" th:href="@{/login}">Log in</a>
+        <span th:if="${currentUser != null}" th:text="${currentUser.displayName()}">Name</span>
+        <form class="inline" th:if="${currentUser != null}" th:action="@{/logout}" method="post">
+            <button type="submit">Log out</button>
+        </form>
     </div>
     <nav class="container category-nav" aria-label="Categories">
         <a th:href="@{/products}" th:classappend="${selectedCategory == null and q == null} ? 'active'">All</a>

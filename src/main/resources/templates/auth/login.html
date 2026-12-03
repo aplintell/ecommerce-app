@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Log in')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main class="container">
+    <h1>Log in</h1>
+    <p class="flash flash-success" th:if="${param.logout != null}">You have been logged out.</p>
+
+    <form class="checkout-form" th:action="@{/login}" th:object="${loginForm}" method="post" novalidate>
+        <div class="flash flash-error" th:if="${#fields.hasGlobalErrors()}">
+            <p th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</p>
+        </div>
+
+        <label for="email">Email</label>
+        <input type="email" th:field="*{email}" autocomplete="username" maxlength="254">
+        <p class="error" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></p>
+
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" maxlength="100">
+        <p class="error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"></p>
+
+        <p><button type="submit" class="button primary">Log in</button></p>
+    </form>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

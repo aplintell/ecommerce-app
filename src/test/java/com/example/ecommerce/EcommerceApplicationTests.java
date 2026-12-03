@@ -1,8 +1,12 @@
 package com.example.ecommerce;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.Map;
+
+import com.example.ecommerce.auth.AppUserDetailsService;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,7 +18,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 @SpringBootTest
 @ExtendWith(OutputCaptureExtension.class)
@@ -60,11 +64,26 @@ class EcommerceApplicationTests {
     }
 
     @Test
+    void flywayShouldApplyAuthSchemaAndDemoUserMigrations() {
+        Integer applied = jdbc.queryForObject(
+                "select count(*) from flyway_schema_history where success = true and version in ('3', '3.1')",
+                Integer.class);
+        assertThat(applied).isEqualTo(2);
+
+        assertThat(jdbc.queryForList("select email, display_name, enabled from app_user "
+                + "where email in ('demo@example.com', 'disabled@example.com') order by email"))
+                .extracting(row -> row.get("email"), row -> row.get("display_name"), row -> row.get("enabled"))
+                .containsExactly(
+                        tuple("demo@example.com", "Demo Shopper", true),
+                        tuple("disabled@example.com", "Disabled Shopper", false));
+    }
+
+    @Test
     void shouldNotGenerateDefaultSecurityPassword(CapturedOutput output) {
         assertThat(context.getBeansOfType(UserDetailsService.class)).hasSize(1);
         UserDetailsService users = context.getBean(UserDetailsService.class);
-        assertThat(users).isInstanceOf(InMemoryUserDetailsManager.class);
-        assertThat(((InMemoryUserDetailsManager) users).userExists("user")).isFalse();
+        assertThat(users).isInstanceOf(AppUserDetailsService.class);
+        assertThatThrownBy(() -> users.loadUserByUsername("user")).isInstanceOf(UsernameNotFoundException.class);
         assertThat(output.getAll()).doesNotContain("Using generated security password");
     }
 }
