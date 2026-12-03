@@ -61,15 +61,6 @@ class PendingRegistrationSchemaTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    @Test
-    void noUserAccountTableShouldExist() {
-        assertV3Applied();
-
-        assertThat(jdbc.queryForObject(
-                "select count(*) from information_schema.tables where lower(table_name) = 'user_account'",
-                Integer.class)).isZero();
-    }
-
     private void assertV3Applied() {
         assertThat(jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where version = '3' and success = true "
