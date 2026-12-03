@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Link not valid')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main class="container">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <h1>This link is invalid or has expired.</h1>
+    <p>Each link works once, for at most 24 hours. If you have already confirmed your address, you can log in.</p>
+    <p>Otherwise, sign up again to receive a new link.</p>
+
+    <a class="button" th:href="@{/products}">Continue shopping</a>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

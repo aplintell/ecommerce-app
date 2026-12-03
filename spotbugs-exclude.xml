@@ -54,6 +54,20 @@
         <Field name="placedOrders"/>
     </Match>
 
+    <!-- Spring-injected singleton JdbcTemplate; sharing the reference is the point of DI (auth-02 A11) -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.account.ConfirmationStore"/>
+        <Field name="jdbc"/>
+    </Match>
+
+    <!-- Spring-injected singleton JdbcTemplate; sharing the reference is the point of DI (auth-02 A11) -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.example.ecommerce.account.PendingRegistrationCleanup"/>
+        <Field name="jdbc"/>
+    </Match>
+
     <!-- JPA bidirectional back-reference to the managed parent; copying would break the persistence context -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP"/>

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
 
+import com.example.ecommerce.account.AccountUserDetailsService;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +16,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 @SpringBootTest
 @ExtendWith(OutputCaptureExtension.class)
@@ -60,11 +61,9 @@ class EcommerceApplicationTests {
     }
 
     @Test
-    void shouldNotGenerateDefaultSecurityPassword(CapturedOutput output) {
+    void shouldUseOnlyTheAccountUserStoreAndNoDefaultPassword(CapturedOutput output) {
         assertThat(context.getBeansOfType(UserDetailsService.class)).hasSize(1);
-        UserDetailsService users = context.getBean(UserDetailsService.class);
-        assertThat(users).isInstanceOf(InMemoryUserDetailsManager.class);
-        assertThat(((InMemoryUserDetailsManager) users).userExists("user")).isFalse();
+        assertThat(context.getBean(UserDetailsService.class)).isInstanceOf(AccountUserDetailsService.class);
         assertThat(output.getAll()).doesNotContain("Using generated security password");
     }
 }

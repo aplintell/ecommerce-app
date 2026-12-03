@@ -1,5 +1,6 @@
 package com.example.ecommerce.web;
 
+import com.example.ecommerce.account.CurrentUser;
 import com.example.ecommerce.catalog.ProductNotFoundException;
 import com.example.ecommerce.order.OrderNotFoundException;
 
@@ -34,6 +35,7 @@ public class GlobalExceptionHandler {
         ModelAndView mav = new ModelAndView(name);
         mav.setStatus(status);
         mav.addObject("status", status.value());
+        mav.addObject("currentUserEmail", CurrentUser.email());
         return mav;
     }
 }

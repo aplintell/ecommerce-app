@@ -18,6 +18,15 @@
             <button type="submit">Search</button>
         </form>
         <a class="cart-link" th:href="@{/cart}" th:text="'Cart (' + ${cartItemCount ?: 0} + ')'">Cart (0)</a>
+        <div class="account-nav">
+            <a class="account-link" th:if="${currentUserEmail == null}" th:href="@{/login}">Log in</a>
+            <th:block th:if="${currentUserEmail != null}">
+                <span class="account-email">Signed in as <strong th:text="${currentUserEmail}">email</strong></span>
+                <form class="inline" th:action="@{/logout}" method="post">
+                    <button type="submit" class="account-logout">Log out</button>
+                </form>
+            </th:block>
+        </div>
     </div>
     <nav class="container category-nav" aria-label="Categories">
         <a th:href="@{/products}" th:classappend="${selectedCategory == null and q == null} ? 'active'">All</a>
