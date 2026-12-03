@@ -2,7 +2,7 @@
 name: auth-03-login-logout
 title: Log in and log out on the HTTP session - generic failures, fixation protection, cart kept on logout, header control
 type: feature
-status: in-progress
+status: done
 target: fullstack
 base_branch: main
 base_commit: 2ae90978b5112ef9a1b8e083110bac0b57f3bca8   # research base; slice 02 is planned on top (roadmap A19). Every anchor re-verified on the post-02 head 071548112428a0b92ea4532fec33dc6900bafcde (v4), see Context "Anchor check"
@@ -645,7 +645,7 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
 3. Security grep → no unexplained hit.
 4. Coverage → each new class at or above 80% of lines.
 
-- [ ] **T4.1** RUN and record in the Execution log:
+- [x] **T4.1** RUN and record in the Execution log:
   1. Phase 4 Verify 1-4.
   2. "Run the app" steps 1-5, at desktop width and at 375 px, as described text (no screenshots of the account email).
   3. Push to `feature/auth-01-account-signup`. Then `gh pr checks 13 --watch` → all five checks pass, and the two Sonar calls → `"status":"OK"` and 0 `TO_REVIEW` hotspots. Otherwise fix in code, or hand hotspots to the user.
@@ -725,3 +725,4 @@ After T1.1 there is exactly one `UserDetailsService` (the account store), and fo
 - 2026-12-03 Phase 3 GREEN (T3.1, T3.2 by fullstack-dev, verbatim Contracts): focused Phase 3 32/32. Orchestrator clean verify: 371 tests (summed from surefire reports), 0 failures, 0 errors; 0 Checkstyle violations; BugInstance size is 0; BUILD SUCCESS. git diff --exit-code 0715481 -- src/main/resources/db/migration exits 0.
 - 2026-12-03 Phase 3 commit 08dbdc9. Phase 4 QA (qa-tester): clean verify 371/0/0, 0 Checkstyle, BugInstance size is 0, jacoco.xml present, no "Using generated security password"; no-mail grep (base 0715481) prints nothing; security grep only the 3 known hits; coverage AccountUserDetailsService 12/12, CartPreservingLogoutHandler 8/9, CurrentUser 5/5, LoginController 2/2. App run: guest header 'Log in' link; /login markup per AC3; bad login gives 302 /login?error with the generic message and nothing in the log; GET /logout 404; POST /logout and POST /login without CSRF 403; /login?logout message; /signup/confirmed links to /login; no href="/signup. A real-account login at runtime was not possible (no token issuing until slice 05/06, A9); 375 px checked in CSS only (MANUAL). AC1-AC16 MET, AC17 MANUAL. QA PASS.
 - 2026-12-03 Phase 4 code review (prp-reviewer, Mode 2): PASS. Both recorded deviations judged sound. R1 minor: no test for logout without a cart. R2 nit: CART_ATTRIBUTE "scopedTarget.cart" relies on Spring's scoped-proxy naming (the logout test catches a rename). Fixed R1: LoginLogoutTest.logoutWithoutACartShouldLeaveNoSessionAndAGuest (redirect /login?logout, old session invalidated, no new session, next request unauthenticated). Full clean verify 372 tests (planned 371 + 1), 0 failures, 0 errors; 0 Checkstyle violations; BugInstance size is 0.
+- 2026-12-03 Commit 07e6b69 pushed. gh pr checks 13 (run 47066800887): Build and test (JDK 21), Checkstyle, SpotBugs, Tests and coverage, SonarQube Cloud analysis and SonarCloud Code Analysis all pass. Sonar PR 13: gate OK, 0 open issues, 0 TO_REVIEW hotspots. AC17 MET. T4.1 done; status in-progress -> done. The user asked to pause the series after this slice (slices 04-09 not started).
