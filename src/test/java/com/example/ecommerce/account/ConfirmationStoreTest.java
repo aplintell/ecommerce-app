@@ -167,6 +167,31 @@ class ConfirmationStoreTest {
     }
 
     @Test
+    void claimShouldRejectInvalidatedAndExpiredTokens() {
+        String invalidatedHash = issuedHash();
+        String expiredHash = issuedHash();
+        assertThat(store.findPending(invalidatedHash)).as("usable before the change").isPresent();
+        assertThat(store.findPending(expiredHash)).as("usable before the change").isPresent();
+        jdbc.update("UPDATE confirmation_token SET invalidated_at = ? WHERE token_hash = ?",
+                utc(Instant.now()), invalidatedHash);
+        jdbc.update("UPDATE confirmation_token SET expires_at = ? WHERE token_hash = ?",
+                utc(Instant.now().minus(Duration.ofHours(1))), expiredHash);
+
+        assertThat(store.claimAndCreateAccount(invalidatedHash)).as("invalidated").isEmpty();
+        assertThat(store.claimAndCreateAccount(expiredHash)).as("expired").isEmpty();
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_account u JOIN pending_registration p "
+                + "ON p.email = u.email JOIN confirmation_token t ON t.pending_registration_id = p.id "
+                + "WHERE t.token_hash IN (?, ?)", Integer.class, invalidatedHash, expiredHash))
+                .as("no account for either address")
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM confirmation_token "
+                + "WHERE token_hash IN (?, ?) AND used_at IS NOT NULL", Integer.class, invalidatedHash, expiredHash))
+                .as("neither token marked used")
+                .isZero();
+    }
+
+    @Test
     void claimForAnExistingAccountShouldCreateNothing() {
         String email = uniqueEmail();
         String existingHash = "H0";

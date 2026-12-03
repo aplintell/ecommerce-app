@@ -77,8 +77,9 @@ class ConfirmAccountServiceTest {
     void confirmShouldCleanUpAfterTheClaim() {
         when(store.claimAndCreateAccount(TOKEN_HASH)).thenReturn(Optional.of(created()));
 
-        service.confirm(RAW_TOKEN);
+        boolean confirmed = service.confirm(RAW_TOKEN);
 
+        assertThat(confirmed).isTrue();
         InOrder order = inOrder(store, cleanup);
         order.verify(store).claimAndCreateAccount(TOKEN_HASH);
         order.verify(cleanup).cleanUpAttemptsOf(EMAIL);

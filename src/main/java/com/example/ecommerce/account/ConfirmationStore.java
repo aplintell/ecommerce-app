@@ -108,7 +108,7 @@ public class ConfirmationStore {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
-    private record Attempt(long id, String email, String passwordHash) {
+    record Attempt(long id, String email, String passwordHash) {
 
         @Override
         public String toString() {

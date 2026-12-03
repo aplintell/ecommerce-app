@@ -1,6 +1,7 @@
 package com.example.ecommerce.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.security.SecureRandom;
 import java.util.stream.Stream;
@@ -53,5 +54,12 @@ class TokenCodecTest {
     void sha256HexShouldMatchTheKnownVector() {
         assertThat(TokenCodec.sha256Hex("abc"))
                 .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    @Test
+    void newDigestShouldRejectAnUnknownAlgorithm() {
+        assertThatThrownBy(() -> TokenCodec.newDigest("NO-SUCH-DIGEST"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("NO-SUCH-DIGEST is not available");
     }
 }

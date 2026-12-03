@@ -31,11 +31,15 @@ public final class TokenCodec {
 
     /** Lower-case hex SHA-256 of the token's ASCII bytes. */
     public static String sha256Hex(String raw) {
+        MessageDigest digest = newDigest("SHA-256");
+        return HexFormat.of().formatHex(digest.digest(raw.getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    static MessageDigest newDigest(String algorithm) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(raw.getBytes(StandardCharsets.US_ASCII)));
+            return MessageDigest.getInstance(algorithm);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
+            throw new IllegalStateException(algorithm + " is not available", e);
         }
     }
 }
